@@ -160,6 +160,39 @@ namespace WowPacketParserModule.V8_0_1_27101.Parsers
         [Parser(Opcode.CMSG_AUCTION_LIST_ITEMS_BY_BUCKET_KEY)]
         public static void HandleAuctionListItemsByBucketKey(Packet packet)
         {
+            // Forever order (AuctionHousePackets.cpp AuctionListItemsByBucketKey::Read):
+            // Auctioneer, BucketKey, Offset, Unknown830, TaintedBy, Sorts
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                packet.ReadPackedGuid128("Auctioneer");
+
+                packet.ResetBitReader();
+                packet.ReadBits("BucketKeyItemID", 20, "BucketKey");
+                var hasBattlePetSpeciesID = packet.ReadBit();
+                packet.ReadBits("BucketKeyItemLevel", 11, "BucketKey");
+                var hasSuffixItemNameDescriptionID = packet.ReadBit();
+                var taintedByForever = packet.ReadBit();
+                var sortsCount = packet.ReadBits("SortsCount", 2);
+                packet.ResetBitReader();
+
+                if (hasBattlePetSpeciesID)
+                    packet.ReadUInt16("BattlePetSpeciesID", "BucketKey");
+
+                if (hasSuffixItemNameDescriptionID)
+                    packet.ReadUInt16("SuffixItemNameDescriptionID", "BucketKey");
+
+                packet.ReadUInt32("Offset");
+                packet.ReadUInt32("Unknown830");
+
+                if (taintedByForever)
+                    AddonHandler.ReadAddOnInfo(packet, "TaintedBy");
+
+                for (var i = 0; i < sortsCount; i++)
+                    ReadAuctionSortDef(packet, i, "Sorts");
+
+                return;
+            }
+
             packet.ReadPackedGuid128("Auctioneer");
             packet.ReadUInt32("Offset");
             packet.ReadByte("Unknown830");
@@ -276,6 +309,20 @@ namespace WowPacketParserModule.V8_0_1_27101.Parsers
             packet.ReadUInt32("DesiredDelay");
             packet.ReadInt32("Unknown830_0");
             packet.ReadInt32("Unknown830_1");
+
+            // Forever writes the two flag bits after all buckets
+            // (AuctionHousePackets.cpp AuctionListBucketsResult::Write).
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                for (var i = 0; i < bucketCount; ++i)
+                    ReadBucketInfo(packet, i);
+
+                packet.ResetBitReader();
+                packet.ReadBit("BrowseMode");
+                packet.ReadBit("HasMoreResults");
+                return;
+            }
+
             packet.ReadBits("BrowseMode", 2);
             packet.ReadBit("HasMoreResults");
 

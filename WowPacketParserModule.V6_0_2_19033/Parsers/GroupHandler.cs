@@ -9,6 +9,27 @@ namespace WowPacketParserModule.V6_0_2_19033.Parsers
         [Parser(Opcode.CMSG_MINIMAP_PING)]
         public static void HandleClientMinimapPing(Packet packet)
         {
+            // Classic 1.60 (PartyPackets.cpp MinimapPingClient::Read): OptionalInit(PartyIndex) bit,
+            // then the two coordinates. The client sometimes sends only the bit byte, so stay tolerant.
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                var hasPartyIndex = packet.ReadBit("HasPartyIndex");
+                packet.ResetBitReader();
+
+                if (packet.Position + 8 <= packet.Length)
+                {
+                    packet.ReadSingle("PositionX");
+                    packet.ReadSingle("PositionY");
+                }
+                else
+                    packet.ReadBytes((int)(packet.Length - packet.Position));
+
+                if (hasPartyIndex && packet.Position < packet.Length)
+                    packet.ReadByte("PartyIndex");
+
+                return;
+            }
+
             packet.ReadVector2("Position");
             packet.ReadByte("PartyIndex");
         }
@@ -480,6 +501,21 @@ namespace WowPacketParserModule.V6_0_2_19033.Parsers
         [Parser(Opcode.SMSG_PARTY_COMMAND_RESULT)]
         public static void HandlePartyCommandResult(Packet packet)
         {
+            // Classic 1.60 (PartyPackets.cpp PartyCommandResult::Write): name is a 6 bit sized
+            // string and there is an extra 9 bit sized surname before the command/result bits.
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                var classicNameLength = packet.ReadBits(6);
+                var classicSurnameLength = packet.ReadBits(9);
+                packet.ReadBitsE<PartyCommand>("Command", 4);
+                packet.ReadBitsE<PartyResult>("Result", 6);
+                packet.ReadUInt32("ResultData");
+                packet.ReadPackedGuid128("ResultGUID");
+                packet.ReadWoWString("Name", classicNameLength);
+                packet.ReadWoWString("Surname", classicSurnameLength);
+                return;
+            }
+
             var nameLength = packet.ReadBits(9);
             packet.ReadBitsE<PartyCommand>("Command", 4);
             packet.ReadBitsE<PartyResult>("Result", 6);

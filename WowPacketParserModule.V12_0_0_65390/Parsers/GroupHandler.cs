@@ -22,6 +22,35 @@ namespace WowPacketParserModule.V12_0_0_65390.Parsers
         [Parser(Opcode.SMSG_PARTY_INVITE, ClientVersionBuild.V12_1_0_69214)]
         public static void HandlePartyInvite(Packet packet)
         {
+            // Classic 1.60 (PartyPackets.cpp PartyInvite::Write): the flag order differs from retail
+            // (no MightCRZYou, a separate IsXNativeRealm) and an extra 9 bit sized surname follows
+            // the 6 bit name length.
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                packet.ReadBit("CanAccept");
+                packet.ReadBit("IsXRealm");
+                packet.ReadBit("IsXNativeRealm");
+                packet.ReadBit("ShouldSquelch");
+                packet.ReadBit("AllowMultipleRoles");
+                packet.ReadBit("QuestSessionActive");
+                var classicNameLength = packet.ReadBits(6);
+                var classicSurnameLength = packet.ReadBits(9);
+                packet.ReadBit("IsCrossFaction");
+
+                packet.ReadPackedGuid128("InviterGuid");
+                packet.ReadPackedGuid128("InviterBNetAccountID");
+                packet.ReadInt16("InviterCfgRealmID");
+                V6_0_2_19033.Parsers.SessionHandler.ReadVirtualRealmInfo(packet, "InviterRealm");
+                packet.ReadByteE<LfgRoleFlag>("ProposedRoles");
+                var classicLfgSlots = packet.ReadInt32();
+                packet.ReadUInt32("LfgCompletedMask");
+                packet.ReadWoWString("InviterName", classicNameLength);
+                packet.ReadWoWString("InviterSurname", classicSurnameLength);
+                for (var i = 0; i < classicLfgSlots; i++)
+                    packet.ReadInt32("LfgSlots", i);
+                return;
+            }
+
             packet.ReadBit("CanAccept");
             packet.ReadBit("MightCRZYou");
             packet.ReadBit("IsXRealm");

@@ -16,8 +16,30 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
 
         public static void ReadPetRenameData(Packet packet)
         {
+            // 国服 5.5.4.70579 / 3.80.2.70522：SMSG_PET_NAME_INVALID 短包（5 字节）
+            // Result 之后无 GUID，直接是 4 字节数据
+            var cnRemaining = packet.Length - packet.Position;
+            if ((ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                 ClientVersion.Build == ClientVersionBuild.V3_80_2_70522) && cnRemaining <= 4)
+            {
+                if (cnRemaining >= 4)
+                    packet.ReadInt32("PetNumber");
+                else if (cnRemaining >= 1)
+                    packet.ReadBytes("UnkData", (int)cnRemaining);
+                return;
+            }
             packet.ReadPackedGuid128("PetGUID");
-            packet.ReadInt32("PetNumber");
+            // 国服 5.5.4.70579 / 3.80.2.70522：PetNumber 可能不足 4 字节
+            var renameRemaining = packet.Length - packet.Position;
+            if (renameRemaining >= 4)
+                packet.ReadInt32("PetNumber");
+            else if (renameRemaining >= 1)
+            {
+                packet.ReadBytes("UnkData", (int)renameRemaining);
+                return;
+            }
+            else
+                return;
 
             packet.ResetBitReader();
             var bits20 = packet.ReadBits(8);

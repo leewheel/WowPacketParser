@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <Import Project="../default.props" />
+
+    <PropertyGroup>
+        <!-- 加载器按 WowPacketParserModule.{VersionDefiningBuild}.dll 规则查找模块，
+             程序集名必须与 ClientVersionBuild.V1_60_1_70790 一致，
+             这样解析 70790 抓包时控制台会明确显示本模块。 -->
+        <AssemblyName>WowPacketParserModule.V1_60_1_70790</AssemblyName>
+        <OutputPath>../WowPacketParser/bin/$(Configuration)/Parsers/</OutputPath>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- 70790 只承载正式版专属 handler；1.60.1 世代模块作为 fallback 提供全部通用 handler，
+             通过它间接获得 WPP 基础设施与 12.x fallback 链的引用。 -->
+        <ProjectReference Include="..\WowPacketParserModule.V1_60_1_69876\WowPacketParserModule.V1_60_1_69876.csproj" />
+    </ItemGroup>
+</Project>

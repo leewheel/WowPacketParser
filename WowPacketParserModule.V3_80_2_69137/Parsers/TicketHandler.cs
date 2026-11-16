@@ -330,7 +330,9 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_GM_TICKET_ACKNOWLEDGE_SURVEY)]
         public static void HandleGMTicketAcknowledgeSurvey(Packet packet)
         {
-            packet.ReadInt32("CaseID");
+            // 国服 5.5.4.70579 / 3.80.2.70522：可能为 0 字节包
+            if (packet.Length - packet.Position >= 4)
+                packet.ReadInt32("CaseID");
         }
 
         [Parser(Opcode.CMSG_SUBMIT_USER_FEEDBACK)]

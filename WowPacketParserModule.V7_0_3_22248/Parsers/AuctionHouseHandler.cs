@@ -8,6 +8,15 @@ namespace WowPacketParserModule.V7_0_3_22248.Parsers
     {
         public static void ReadCliAuctionItem(Packet packet, params object[] idx)
         {
+            // Forever (Classic 1.60) uses the modern AuctionItem layout
+            // (AuctionHousePackets.cpp operator<<(ByteBuffer&, AuctionItem const&)):
+            // all optional/bits first, then the fixed block, then the payloads.
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                ReadCliAuctionItemForever(packet, idx);
+                return;
+            }
+
             Substructures.ItemHandler.ReadItemInstance(packet, idx);
 
             packet.ReadInt32("Count", idx);
@@ -52,6 +61,102 @@ namespace WowPacketParserModule.V7_0_3_22248.Parsers
             }
         }
 
+        private static void ReadAuctionBucketKey(Packet packet, params object[] idx)
+        {
+            packet.ResetBitReader();
+            packet.ReadBits("ItemID", 20, idx);
+
+            var hasBattlePetSpeciesID = packet.ReadBit();
+            packet.ReadBits("ItemLevel", 11, idx);
+            var hasSuffixItemNameDescriptionID = packet.ReadBit();
+
+            packet.ResetBitReader();
+
+            if (hasBattlePetSpeciesID)
+                packet.ReadUInt16("BattlePetSpeciesID", idx);
+
+            if (hasSuffixItemNameDescriptionID)
+                packet.ReadUInt16("SuffixItemNameDescriptionID", idx);
+        }
+
+        public static void ReadCliAuctionItemForever(Packet packet, params object[] idx)
+        {
+            packet.ResetBitReader();
+
+            var hasItem = packet.ReadBit("HasItem", idx);
+            var enchantmentsCount = packet.ReadBits("EnchantmentsCount", 4, idx);
+            var gemsCount = packet.ReadBits("GemsCount", 2, idx);
+            var hasMinBid = packet.ReadBit("HasMinBid", idx);
+            var hasMinIncrement = packet.ReadBit("HasMinIncrement", idx);
+            var hasBuyoutPrice = packet.ReadBit("HasBuyoutPrice", idx);
+            var hasUnitPrice = packet.ReadBit("HasUnitPrice", idx);
+            var censorServerSideInfo = packet.ReadBit("CensorServerSideInfo", idx);
+            var censorBidInfo = packet.ReadBit("CensorBidInfo", idx);
+            var hasAuctionBucketKey = packet.ReadBit("HasAuctionBucketKey", idx);
+            var hasCreator = packet.ReadBit("HasCreator", idx);
+
+            var hasBidder = false;
+            var hasBidAmount = false;
+            if (!censorBidInfo)
+            {
+                hasBidder = packet.ReadBit("HasBidder", idx);
+                hasBidAmount = packet.ReadBit("HasBidAmount", idx);
+            }
+
+            packet.ResetBitReader();
+
+            if (hasBidder)
+                packet.ReadPackedGuid128("Bidder", idx);
+
+            if (hasBidAmount)
+                packet.ReadUInt64("BidAmount", idx);
+
+            packet.ReadInt32("Count", idx);
+            packet.ReadInt32("Charges", idx);
+            packet.ReadInt32("Flags", idx);
+            packet.ReadInt32("AuctionItemID", idx);
+
+            packet.ReadPackedGuid128("Owner", idx);
+
+            packet.ReadInt32("DurationLeft", idx);
+            packet.ReadByte("DeleteReason", idx);
+            packet.ReadUInt32("Unused1110", idx);
+
+            if (hasItem)
+                Substructures.ItemHandler.ReadItemInstance(packet, idx);
+
+            for (var i = 0; i < enchantmentsCount; i++)
+                Substructures.ItemHandler.ReadItemEnchantData(packet, idx, "Enchantments", i);
+
+            for (var i = 0; i < gemsCount; i++)
+                Substructures.ItemHandler.ReadItemGemData(packet, idx, "Gems", i);
+
+            if (hasMinBid)
+                packet.ReadUInt64("MinBid", idx);
+
+            if (hasMinIncrement)
+                packet.ReadUInt64("MinIncrement", idx);
+
+            if (hasBuyoutPrice)
+                packet.ReadUInt64("BuyoutPrice", idx);
+
+            if (hasUnitPrice)
+                packet.ReadUInt64("UnitPrice", idx);
+
+            if (!censorServerSideInfo)
+            {
+                packet.ReadPackedGuid128("ItemGUID", idx);
+                packet.ReadPackedGuid128("OwnerAccountID", idx);
+                packet.ReadInt32("EndTime", idx);
+            }
+
+            if (hasAuctionBucketKey)
+                ReadAuctionBucketKey(packet, idx, "AuctionBucketKey");
+
+            if (hasCreator)
+                packet.ReadPackedGuid128("Creator", idx);
+        }
+
         [Parser(Opcode.SMSG_AUCTION_LIST_ITEMS_RESULT)]
         public static void HandleListItemsResult(Packet packet)
         {
@@ -60,12 +165,33 @@ namespace WowPacketParserModule.V7_0_3_22248.Parsers
             packet.ReadInt32("TotalCount");
             packet.ReadInt32("DesiredDelay");
 
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                for (var i = 0; i < itemsCount; i++)
+                    ReadCliAuctionItem(packet, i);
+
+                ReadForeverAuctionListItemsResultTail(packet);
+                return;
+            }
+
             packet.ReadBit("OnlyUsable");
 
             packet.ResetBitReader();
 
             for (var i = 0; i < itemsCount; i++)
                 ReadCliAuctionItem(packet, i);
+        }
+
+        private static void ReadForeverAuctionListItemsResultTail(Packet packet)
+        {
+            packet.ResetBitReader();
+            packet.ReadBits("ListType", 2);
+            packet.ReadBit("HasMoreResults");
+            packet.ResetBitReader();
+
+            ReadAuctionBucketKey(packet, "BucketKey");
+
+            packet.ReadUInt32("TotalQuantity");
         }
 
         [Parser(Opcode.CMSG_AUCTION_LIST_ITEMS)]

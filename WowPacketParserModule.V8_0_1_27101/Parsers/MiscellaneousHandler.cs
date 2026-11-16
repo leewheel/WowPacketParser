@@ -227,9 +227,23 @@ namespace WowPacketParserModule.V8_0_1_27101.Parsers
             packet.ReadUInt32("GuildVirtualRealmAddress", idx);
             packet.ReadInt32<AreaId>("AreaID", idx);
 
+            // Classic 1.60 (WhoPackets.cpp operator<<(WhoEntry)): two more int32 after the area,
+            // a {4 x uint32, int8} block and one more flag bit before the guild name.
+            var isForever = ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build);
+            if (isForever)
+            {
+                packet.ReadInt32("ClassicUnkAfterArea0", idx);
+                packet.ReadInt32("ClassicUnkAfterArea1", idx);
+                for (var i = 0; i < 4; ++i)
+                    packet.ReadUInt32("ClassicUnkBlock", idx, i);
+                packet.ReadByte("ClassicUnkByte", idx);
+            }
+
             packet.ResetBitReader();
             var guildNameLen = packet.ReadBits(7);
             packet.ReadBit("IsGM", idx);
+            if (isForever)
+                packet.ReadBit("ClassicUnkFlag", idx);
 
             packet.ReadWoWString("GuildName", guildNameLen, idx);
         }
@@ -242,7 +256,10 @@ namespace WowPacketParserModule.V8_0_1_27101.Parsers
                 ClientVersion.IsWotLKClientVersionBuild(ClientVersion.Build))
                 packet.ReadUInt32("RequestID");
 
-            var bits568 = packet.ReadBits("List count", 6);
+            // Classic 1.60 writes a plain uint32 entry count instead of the 6 bit field
+            var bits568 = ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build)
+                ? packet.ReadUInt32("List count")
+                : packet.ReadBits("List count", 6);
 
             for (var i = 0; i < bits568; ++i)
                 ReadWhoEntry(packet, i);

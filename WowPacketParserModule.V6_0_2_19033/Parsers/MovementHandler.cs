@@ -688,6 +688,12 @@ namespace WowPacketParserModule.V6_0_2_19033.Parsers
         {
             var stats = ReadMovementAck(packet);
             packet.Holder.ClientMove = new() { Mover = stats.MoverGuid, Position = stats.PositionAsVector4 };
+
+            // the 1.60 (Forever) client omits the trailing value for some of the
+            // adv-flying ACKs (seen on CMSG_MOVE_SET_ADV_FLYING_AIR_FRICTION_ACK)
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build) && !packet.CanRead())
+                return;
+
             packet.ReadSingle("Speed");
         }
 

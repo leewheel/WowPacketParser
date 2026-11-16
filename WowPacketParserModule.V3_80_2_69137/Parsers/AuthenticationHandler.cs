@@ -57,6 +57,13 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_CONNECT_TO)]
         public static void HandleRedirectClient(Packet packet)
         {
+            // 国服 5.5.4.70579 / 3.80.2.70522：仅携带 4 字节 Serial
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadUInt32("Serial");
+                return;
+            }
             packet.ReadBytes("Where (RSA encrypted)", 256);
 
             AddressType type = packet.ReadByteE<AddressType>("Type");

@@ -1020,6 +1020,16 @@ namespace WowPacketParser.Enums.Version.V1_60_1_70338
             { Opcode.CMSG_QUERY_PLAYER_NAMES_FOR_COMMUNITY, 0x0046000F },
             { Opcode.CMSG_LATENCY_REPORT, 0x00460010 },
             { Opcode.CMSG_QUERY_PLAYER_NAMES, 0x00460011 },
+
+            // 以下为客户机实际发出、但服务端协议表（Opcodes.h / ClassicClientOpcodes.inc）
+            // 里没有登记名字的 opcode（生成脚本因此漏项）。逐项都在 70425/70532 抓包里出现：
+            //   0x3E013D / 0x3F0085 / 0x3F00BE / 0x440041 / 0x44017D
+            // 补录后这些包从 NotParsed（无 opcode 名）转为正常结构化解析。
+            { Opcode.CMSG_UNKNOWN_3E013D, 0x003E013D },
+            { Opcode.CMSG_UNKNOWN_3F0085, 0x003F0085 },
+            { Opcode.CMSG_UNKNOWN_3F00BE, 0x003F00BE },
+            { Opcode.CMSG_UNKNOWN_440041, 0x00440041 },
+            { Opcode.CMSG_UNKNOWN_44017D, 0x0044017D },
         };
 
         private static readonly BiDictionary<Opcode, int> ServerOpcodes = new()
@@ -1728,6 +1738,11 @@ namespace WowPacketParser.Enums.Version.V1_60_1_70338
             { Opcode.SMSG_SET_INSTANCE_LEAVER, 0x00470371 },
             { Opcode.SMSG_MIRROR_VARS, 0x00470372 },
             { Opcode.SMSG_SET_CTR_OPTIONS, 0x00470374 },
+            // 表外 opcode：70532 抓包里 18 个样本（18/22/26 字节）、70888 抓包里 3 个，
+            // 载荷结构相同（u32 值序列 + 尾部 u16），客户端实际收发但 retail 表无此项。
+            // 加在这里后，70532 命中 0x470376；70888 表按 +1 规则派生为 0x470377，
+            // 正好等于该客户端的实际 wire 值。
+            { Opcode.SMSG_UNKNOWN_470376, 0x00470376 },
             { Opcode.SMSG_REFETCH_TACT_KEYS, 0x00470377 },
             { Opcode.SMSG_GET_DECOR_REFUND_LIST_RESPONSE, 0x00470378 },
             { Opcode.SMSG_BULK_PURCHASE_RESPONSE, 0x00470379 },
@@ -2428,6 +2443,17 @@ namespace WowPacketParser.Enums.Version.V1_60_1_70338
             { Opcode.SMSG_OPEN_CONTAINER, 0x006A0006 },
             { Opcode.SMSG_BAG_CLEANUP_FINISHED, 0x006A0007 },
             { Opcode.SMSG_WALK_IN_RESULT, 0x006C0000 },
+
+            // 同 ClientToServer 的补录说明：这些 wire 值在 70425/70532 抓包里出现，
+            // 但服务端协议表没有名字（生成脚本漏项）。
+            // 0x47035A / 0x470365 两项在 70862 起随 0x47 主段整体 +1（本表是 70338 视角），
+            // 因此沿用 70888 抓包里的命名 SMSG_UNKNOWN_47035B / 470366。
+            { Opcode.SMSG_UNKNOWN_470059, 0x00470059 },
+            { Opcode.SMSG_UNKNOWN_470227, 0x00470227 },
+            { Opcode.SMSG_UNKNOWN_47035B, 0x0047035A },
+            { Opcode.SMSG_UNKNOWN_470366, 0x00470365 },
+            { Opcode.SMSG_UNKNOWN_470386, 0x00470386 },
+            { Opcode.SMSG_UNKNOWN_4C0005, 0x004C0005 },
         };
 
         private static readonly BiDictionary<Opcode, int> MiscOpcodes = new()

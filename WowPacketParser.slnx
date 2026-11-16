@@ -5,6 +5,10 @@
   <Project Path="WowPacketParserModule.Substructures/WowPacketParserModule.Substructures.csproj" />
   <Project Path="WowPacketParserModule.V1_13_2_31446/WowPacketParserModule.V1_13_2_31446.csproj" />
   <Project Path="WowPacketParserModule.V1_60_1_69876/WowPacketParserModule.V1_60_1_69876.csproj" />
+  <Project Path="WowPacketParserModule.V1_60_1_70790/WowPacketParserModule.V1_60_1_70790.csproj" />
+  <Project Path="WowPacketParserModule.V1_60_1_70862/WowPacketParserModule.V1_60_1_70862.csproj" />
+  <Project Path="WowPacketParserModule.V1_60_1_70888/WowPacketParserModule.V1_60_1_70888.csproj" />
+  <Project Path="WowPacketParserModule.V1_60_1_70938/WowPacketParserModule.V1_60_1_70938.csproj" />
   <Project Path="WowPacketParserModule.V2_4_3_8606/WowPacketParserModule.V2_4_3_8606.csproj" />
   <Project Path="WowPacketParserModule.V2_5_1_38707/WowPacketParserModule.V2_5_1_38707.csproj" />
   <Project Path="WowPacketParserModule.V3_4_0_45166/WowPacketParserModule.V3_4_0_45166.csproj" />

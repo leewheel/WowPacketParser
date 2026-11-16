@@ -20,6 +20,14 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_SERVER_TIME_OFFSET)]
         public static void HandleUITimer(Packet packet)
         {
+            // 国服 5.5.4.70579 / 3.80.2.70522：GUID(9) + Time64(8)
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadPackedGuid128("GUID");
+                packet.ReadTime64("Time");
+                return;
+            }
             packet.ReadTime64("Time");
         }
 

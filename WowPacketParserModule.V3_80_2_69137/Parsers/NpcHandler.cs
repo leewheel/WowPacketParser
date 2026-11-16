@@ -300,6 +300,19 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_TRAINER_BUY_FAILED)]
         public static void HandleTrainerBuyFailed(Packet packet)
         {
+            // 国服 5.5.4.70579 / 3.80.2.70522：无 GUID 前缀，9 字节 = UInt32 + UInt32 + Byte
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                if (packet.Length - packet.Position >= 4)
+                    packet.ReadInt32<SpellId>("SpellID");
+                if (packet.Length - packet.Position >= 4)
+                    packet.ReadUInt32("TrainerFailedReason");
+                var cnRemaining = packet.Length - packet.Position;
+                if (cnRemaining >= 1)
+                    packet.ReadBytes("UnkTail", (int)cnRemaining);
+                return;
+            }
             packet.ReadPackedGuid128("TrainerGUID");
             packet.ReadInt32<SpellId>("SpellID");
             packet.ReadUInt32("TrainerFailedReason");

@@ -203,6 +203,15 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         {
             packet.ReadUInt32("Result");
             packet.ReadUInt32("DesiredDelay");
+            // 国服 5.5.4.70579 / 3.80.2.70522：仅 Result + DesiredDelay（8 字节）
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                var cnRemaining = packet.Length - packet.Position;
+                if (cnRemaining >= 1)
+                    packet.ReadBytes("UnkTail", (int)cnRemaining);
+                return;
+            }
             packet.ReadUInt32("ChangeNumberGlobal");
             packet.ReadUInt32("ChangeNumberCursor");
             packet.ReadUInt32("ChangeNumberTombstone");

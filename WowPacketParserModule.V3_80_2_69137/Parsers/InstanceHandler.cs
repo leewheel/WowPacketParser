@@ -101,12 +101,30 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_INSTANCE_RESET)]
         public static void HandleInstanceReset(Packet packet)
         {
+            // 国服 5.5.4.70579 / 3.80.2.70522：GUID + Byte（11/12 字节）
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadPackedGuid128("GUID");
+                packet.ReadByte("Unk");
+                var remaining = packet.Length - packet.Position;
+                if (remaining >= 1)
+                    packet.ReadBytes("UnkTail", (int)remaining);
+                return;
+            }
             packet.ReadInt32<MapId>("MapID");
         }
 
         [Parser(Opcode.SMSG_INSTANCE_RESET_FAILED)]
         public static void HandleInstanceResetFailed(Packet packet)
         {
+            // 国服 5.5.4.70579 / 3.80.2.70522：仅 1 字节
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadByte("Unk");
+                return;
+            }
             packet.ReadInt32<MapId>("MapID");
             packet.ReadBits("ResetFailedReason", 2);
         }
@@ -149,6 +167,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         public static void HandleInstanceSaveCreated(Packet packet)
         {
             packet.ReadBit("Gm");
+            // 国服 5.5.4.70579 / 3.80.2.70522：包实为 39003 字节大块（疑似 opcode 错位），整体按未知数据读取
+            var remaining = packet.Length - packet.Position;
+            if (remaining >= 1)
+                packet.ReadBytes("UnkData", (int)remaining);
         }
 
         [Parser(Opcode.SMSG_RAID_DIFFICULTY_SET)]

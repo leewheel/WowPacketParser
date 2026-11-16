@@ -50,6 +50,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         public static void HandleGoPageText(Packet packet)
         {
             packet.ReadPackedGuid128("GameObjectGUID");
+            // 国服 5.5.4.70579 / 3.80.2.70522：尾部有附加数据
+            var remaining = packet.Length - packet.Position;
+            if (remaining >= 1)
+                packet.ReadBytes("UnkTail", (int)remaining);
         }
 
         [Parser(Opcode.SMSG_GAME_OBJECT_RESET_STATE)]
@@ -61,6 +65,13 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_GAME_OBJECT_SET_STATE_LOCAL)]
         public static void HandleGameObjectSetStateLocal(Packet packet)
         {
+            // 国服 5.5.4.70579 / 3.80.2.70522：仅 1 字节 State
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadByte("State");
+                return;
+            }
             packet.ReadPackedGuid128("GUID");
             packet.ReadByte("State");
         }

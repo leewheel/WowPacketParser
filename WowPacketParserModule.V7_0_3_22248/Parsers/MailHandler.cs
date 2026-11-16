@@ -14,6 +14,14 @@ namespace WowPacketParserModule.V7_0_3_22248.Parsers
 
         public static void ReadMailListEntry(Packet packet, params object[] idx)
         {
+            // Forever (Classic 1.60) layout: MailPackets.cpp operator<<(ByteBuffer&, MailListEntry const&)
+            // - sender + attachments are raw, the subject/body length bits come afterwards
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                ReadMailListEntryForever(packet, idx);
+                return;
+            }
+
             if (ClientVersion.AddedInVersion(ClientVersionBuild.V10_0_5_47777))
                 packet.ReadUInt64("MailID");
             else
@@ -79,7 +87,88 @@ namespace WowPacketParserModule.V7_0_3_22248.Parsers
             packet.ReadWoWString("Body", bodyLen, idx);
         }
 
+        public static void ReadMailListEntryForever(Packet packet, params object[] idx)
+        {
+            packet.ResetBitReader();
+
+            packet.ReadUInt64("MailID", idx);
+            var senderType = packet.ReadUInt32E<MailType>("SenderType", idx);
+            packet.ReadUInt64("Cod", idx);
+            packet.ReadInt32("StationeryID", idx);
+            packet.ReadUInt64("SentMoney", idx);
+            packet.ReadInt32("Flags", idx);
+            packet.ReadSingle("DaysLeft", idx);
+            packet.ReadInt32("MailTemplateID", idx);
+            var attachmentsCount = packet.ReadUInt32("AttachmentsCount", idx);
+
+            switch (senderType)
+            {
+                case MailType.Normal:
+                    packet.ReadPackedGuid128("SenderCharacter", idx);
+                    break;
+                case MailType.Auction:
+                case MailType.Creature:
+                case MailType.GameObject:
+                case MailType.Calendar:
+                case MailType.Blackmarket:
+                case MailType.CommerceAuction:
+                case MailType.Auction_2:
+                case MailType.ArtisansConsortium:
+                    packet.ReadInt32("AltSenderID", idx);
+                    break;
+                default:
+                    break;
+            }
+
+            for (var i = 0; i < attachmentsCount; ++i)
+                ReadMailAttachedItem(packet, idx, "Attachments", i);
+
+            packet.ResetBitReader();
+            var subjectLen = packet.ReadBits(8);
+            var bodyLen = packet.ReadBits(13);
+            packet.ResetBitReader();
+
+            packet.ReadWoWString("Subject", subjectLen, idx);
+            packet.ReadWoWString("Body", bodyLen, idx);
+        }
+
         public static void ReadMailAttachedItem(Packet packet, params object[] idx)
+        {
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                ReadMailAttachedItemForever(packet, idx);
+                return;
+            }
+
+            ReadMailAttachedItemLegacy(packet, idx);
+        }
+
+        private static void ReadMailAttachedItemForever(Packet packet, params object[] idx)
+        {
+            packet.ResetBitReader();
+
+            packet.ReadByte("Position", idx);
+            packet.ReadUInt64("AttachID", idx);
+            Substructures.ItemHandler.ReadItemInstance(packet, idx, "Item");
+            packet.ReadInt32("Count", idx);
+            packet.ReadInt32("Charges", idx);
+            packet.ReadUInt32("MaxDurability", idx);
+            packet.ReadInt32("Durability", idx);
+
+            packet.ResetBitReader();
+
+            var enchantsCount = packet.ReadBits(4);
+            var gemsCount = packet.ReadBits(2);
+            packet.ReadBit("Unlocked", idx);
+
+            for (var i = 0; i < enchantsCount; i++)
+                Substructures.ItemHandler.ReadItemEnchantData(packet, idx, "Enchants", i);
+
+            for (var i = 0; i < gemsCount; i++)
+                Substructures.ItemHandler.ReadItemGemData(packet, idx, "Gems", i);
+        }
+
+        public static void ReadMailAttachedItemLegacy(Packet packet, params object[] idx)
         {
             packet.ReadByte("Position", idx);
             if (ClientVersion.AddedInVersion(ClientVersionBuild.V10_0_5_47777))

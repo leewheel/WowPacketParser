@@ -24,6 +24,12 @@ namespace WowPacketParserModule.V6_0_2_19033.Parsers
             }
             else if (ClientVersion.AddedInVersion(ClientVersionBuild.V9_2_7_45114))
                 packet.ReadUInt32("DeliveryDelay");
+
+            // Forever also sends the auction house id before the flag bit
+            // (AuctionHousePackets.cpp AuctionHelloResponse::Write)
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+                packet.ReadInt32("AuctionHouseID");
+
             packet.ReadBit("OpenForBusiness");
 
             CoreParsers.NpcHandler.LastGossipOption.Reset();
@@ -42,6 +48,9 @@ namespace WowPacketParserModule.V6_0_2_19033.Parsers
             // One of the following is MinIncrement and the other is Money, order still unknown
             packet.ReadUInt64("MinIncrement");
             packet.ReadUInt64("Money");
+
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+                packet.ReadUInt32("DesiredDelay");
         }
 
         public static void ReadCliAuctionItem(Packet packet, params object[] idx)
@@ -214,6 +223,11 @@ namespace WowPacketParserModule.V6_0_2_19033.Parsers
 
         public static void ReadClientAuctionBidderNotification(Packet packet, params object[] idx)
         {
+            // Forever writes AuctionHouseID before the auction id
+            // (AuctionHousePackets.cpp operator<<(ByteBuffer&, AuctionBidderNotification const&)).
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+                packet.ReadInt32("AuctionHouseID", idx);
+
             packet.ReadInt32<ItemId>("AuctionItemID", idx);
             packet.ReadPackedGuid128("Bidder", idx);
             Substructures.ItemHandler.ReadItemInstance(packet, idx, "Item");

@@ -250,6 +250,9 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_READY_CHECK_RESPONSE)]
         public static void HandleReadyCheckResponse(Packet packet)
         {
+            // 国服 5.5.4.70579 / 3.80.2.70522：可能为 0 字节包
+            if (packet.Length - packet.Position <= 0)
+                return;
             packet.ReadPackedGuid128("PartyGUID");
             packet.ReadPackedGuid128("Player");
             packet.ReadBit("IsReady");

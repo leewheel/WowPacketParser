@@ -1284,6 +1284,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             packet.ReadPackedGuid128("QuestGiverGUID");
             packet.ReadInt32<QuestId>("QuestID");
             packet.ReadBit("StartCheat");
+            // 国服 5.5.4.70579 / 3.80.2.70522：尾部多 18 字节
+            var remaining = packet.Length - packet.Position;
+            if (remaining >= 1)
+                packet.ReadBytes("UnkTail", (int)remaining);
         }
 
         [Parser(Opcode.CMSG_QUEST_GIVER_COMPLETE_QUEST)]

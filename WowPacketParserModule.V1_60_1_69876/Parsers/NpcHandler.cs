@@ -36,6 +36,12 @@ namespace WowPacketParserModule.V1_60_1_69876.Parsers
 
         private static int ReadBits(byte[] data, int bitOffset, int count)
         {
+            // 边界检查：greeting 长度位段（11 bit）在靠包尾的 bit 偏移上可能越过数据末尾，
+            // 原实现直接 data[bit / 8] 抛 IndexOutOfRangeException（124 字节样本实测崩溃）。
+            // 越界时返回 -1，由调用方的 length <= 0 分支跳过该偏移。
+            if (bitOffset < 0 || count < 0 || (bitOffset + count + 7) / 8 > data.Length)
+                return -1;
+
             int value = 0;
             for (int i = 0; i < count; i++)
             {

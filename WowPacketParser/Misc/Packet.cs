@@ -160,6 +160,22 @@ namespace WowPacketParser.Misc
             return buffer;
         }
 
+        // BinaryReader.ReadBytes 内部直接 new byte[count] 并复制。当 count 来自包内的裸 u32/长度字段、
+        // 又因为结构错位读成了天文数字时（70938 的 SMSG_UPDATE_OBJECT 实测出现过 4.29e9），
+        // 进程会瞬间吃掉几十 GB 内存进而卡死整机。这里统一兜底：请求长度超过剩余字节一律抛异常，
+        // 由 Handler 捕获记为 WithErrors，既不伪造数据也不会把内存吃爆。
+        public override byte[] ReadBytes(int count)
+        {
+            if (count < 0)
+                throw new System.IO.InvalidDataException($"ReadBytes: negative count {count}");
+
+            var remaining = Length - Position;
+            if (count > remaining)
+                throw new System.IO.InvalidDataException($"ReadBytes: requested {count} bytes but only {remaining} remain");
+
+            return base.ReadBytes(count);
+        }
+
         public string GetHeader(bool isMultiple = false)
         {
             // ReSharper disable once UseStringInterpolation
@@ -242,10 +258,16 @@ namespace WowPacketParser.Misc
             Dispose(true);
         }
 
+        private long _addValueCount;
+
         public T AddValue<T>(string name, T obj, params object[] indexes)
         {
             if (!Settings.DumpFormatWithText())
                 return obj;
+
+            if (Environment.GetEnvironmentVariable("WPP_DIAG_UO") == "1" &&
+                ++_addValueCount % 100000 == 0)
+                Console.Error.WriteLine($"ADDVALUE count={_addValueCount} name={name} pos={Position}/{Length} gc={GC.GetTotalMemory(false) / 1048576}MB");
 
             Writer ??= new StringBuilder();
             Writer.AppendObjectPropertyPath(indexes).Append(name).Append(": ").Append(obj).AppendLine();

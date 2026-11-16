@@ -168,7 +168,7 @@ namespace WowPacketParserModule.V9_0_1_36216.Parsers
             }
 
             if (hitInfo.HasAnyFlag(SpellHitInfo.HITINFO_BLOCK | SpellHitInfo.HITINFO_UNK12))
-                packet.ReadSingle("Unk Float", indexes);
+                packet.ReadSingle("BlockRoll", indexes);
 
             if (ClientVersion.AddedInVersion(ClientVersionBuild.V10_2_7_54577))
                 ReadContentTuningParams(packet, indexes, "ContentTuning");

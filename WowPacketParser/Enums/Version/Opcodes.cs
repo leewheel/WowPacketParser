@@ -15,6 +15,10 @@ using WowPacketParser.Enums.Version.V1_15_7_60000;
 using WowPacketParser.Enums.Version.V1_15_8_63829;
 using WowPacketParser.Enums.Version.V1_60_1_69876;
 using WowPacketParser.Enums.Version.V1_60_1_70338;
+using WowPacketParser.Enums.Version.V1_60_1_70790;
+using WowPacketParser.Enums.Version.V1_60_1_70862;
+using WowPacketParser.Enums.Version.V1_60_1_70888;
+using WowPacketParser.Enums.Version.V1_60_1_70938;
 using WowPacketParser.Enums.Version.V2_4_3_8606;
 using WowPacketParser.Enums.Version.V2_5_1_38835;
 using WowPacketParser.Enums.Version.V2_5_2_39570;
@@ -1309,9 +1313,14 @@ namespace WowPacketParser.Enums.Version
                 case ClientVersionBuild.V5_5_3_67509:
                 case ClientVersionBuild.V5_5_4_69155:
                     return ClientVersionBuild.V5_5_3_64802;
+                // 国服 5.5.4.70579 — 实测 opcode 布局与 3.80.x 相同（低段 +0x0C0000、任务段 0x6400xx、
+                // 光环 0x660011、ON_MONSTER_MOVE 0x5E0002），复用 V3_80_2_69137 表
+                case ClientVersionBuild.V5_5_4_70579:
+                    return ClientVersionBuild.V3_80_2_69137;
                 // 国服经典服 3.80.x — 独立的 opcode 表（V5_5_3 + 0x0C0000 偏移）
                 case ClientVersionBuild.V3_8_0_69078:
                 case ClientVersionBuild.V3_80_2_69137:
+                case ClientVersionBuild.V3_80_2_70522:
                     return ClientVersionBuild.V3_80_2_69137;
                 case ClientVersionBuild.V2_5_5_64796:
                 case ClientVersionBuild.V2_5_5_64912:
@@ -1357,6 +1366,12 @@ namespace WowPacketParser.Enums.Version
                 case ClientVersionBuild.V1_60_1_70291:
                 case ClientVersionBuild.V1_60_1_70334:
                 case ClientVersionBuild.V1_60_1_70338:
+                case ClientVersionBuild.V1_60_1_70425:
+                case ClientVersionBuild.V1_60_1_70532:
+                case ClientVersionBuild.V1_60_1_70790:
+                case ClientVersionBuild.V1_60_1_70862:
+                case ClientVersionBuild.V1_60_1_70888:
+                case ClientVersionBuild.V1_60_1_70938:
                     return ClientVersionBuild.V1_60_1_70338;
                 default:
                     return ClientVersionBuild.V3_3_5a_12340;
@@ -1372,6 +1387,27 @@ namespace WowPacketParser.Enums.Version
 
         public static BiDictionary<Opcode, int> GetOpcodeDictionary(ClientVersionBuild build, Direction direction)
         {
+            // 70790 STR 正式版：server 主段 0x47 从 index 0x0100 起整体 +1（实测抓包定案）。
+            // 用全局 ClientVersion.Build 判断，覆盖所有以 VersionDefiningBuild / OpcodeDefiningBuild
+            // 为参数调用此处的路径；其它 build 一律走原 70338 表，行为不变。
+            if (ClientVersion.Build == ClientVersionBuild.V1_60_1_70790 || build == ClientVersionBuild.V1_60_1_70790)
+                return Opcodes_1_60_1_70790.Opcodes(direction);
+
+            // 70862：与 70790 逐 opcode 载荷指纹对照（70790 75317 包 vs 70862 48082 包）完全一致，
+            // 0x47 主段同样自 0x0100 起 +1；独立表便于后续 build 再插入 opcode 时单独调整。
+            if (ClientVersion.Build == ClientVersionBuild.V1_60_1_70862 || build == ClientVersionBuild.V1_60_1_70862)
+                return Opcodes_1_60_1_70862.Opcodes(direction);
+
+            // 70888：与 70862 逐 opcode 载荷指纹对照（70888 27996 包 vs 70862 48082 包）一致，
+            // 0x47 主段同样自 0x0100 起 +1；独立表便于后续 build 再插入 opcode 时单独调整。
+            if (ClientVersion.Build == ClientVersionBuild.V1_60_1_70888 || build == ClientVersionBuild.V1_60_1_70888)
+                return Opcodes_1_60_1_70888.Opcodes(direction);
+
+            // 70938：初版沿用 70888 的派生规则（0x47 主段自 index 0x0124 起 +1）；
+            // 是否仍逐 opcode 一致，以 70938 抓包实跑结果回填。
+            if (ClientVersion.Build == ClientVersionBuild.V1_60_1_70938 || build == ClientVersionBuild.V1_60_1_70938)
+                return Opcodes_1_60_1_70938.Opcodes(direction);
+
             switch (GetOpcodeDefiningBuild(build))
             {
                 case ClientVersionBuild.V2_4_3_8606:

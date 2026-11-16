@@ -227,6 +227,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         {
             var guid = packet.ReadPackedGuid128("Guid");
             packet.ReadSingle("FarClip");
+            // 国服 5.5.4.70579 / 3.80.2.70522：尾部多 1 字节
+            var remaining = packet.Length - packet.Position;
+            if (remaining >= 1)
+                packet.ReadBytes("UnkTail", (int)remaining);
             packet.Holder.PlayerLogin = new() { PlayerGuid = guid };
             WowPacketParser.Parsing.Parsers.SessionHandler.LoginGuid = guid;
         }
@@ -306,9 +310,26 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_LOGOUT_CANCEL)]
         [Parser(Opcode.CMSG_LOGOUT_INSTANT)]
         [Parser(Opcode.CMSG_KEEP_ALIVE)]
-        [Parser(Opcode.CMSG_ENTER_ENCRYPTED_MODE_ACK)]
         public static void HandleSessionZero(Packet packet)
         {
+        }
+
+        [Parser(Opcode.CMSG_ENTER_ENCRYPTED_MODE_ACK)]
+        public static void HandleEnterEncryptedModeAck(Packet packet)
+        {
+            // 国服 5.5.4.70579 / 3.80.2.70522：Counter(8) + RSA(64) + 2×UInt32 = 80 字节
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadUInt64("Counter");
+                packet.ReadBytes("RSA", 64);
+                packet.ReadUInt32("Unk1");
+                packet.ReadUInt32("Unk2");
+                var remaining = packet.Length - packet.Position;
+                if (remaining >= 1)
+                    packet.ReadBytes("UnkTail", (int)remaining);
+            }
+            // 69137：零长度包，不读取
         }
     }
 }

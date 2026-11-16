@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <Import Project="../default.props" />
+
+    <PropertyGroup>
+        <!-- 加载器按 WowPacketParserModule.{VersionDefiningBuild}.dll 规则查找模块，
+             程序集名必须与 ClientVersionBuild.V1_60_1_70938 一致，
+             这样解析 70938 抓包时控制台会明确显示本模块。 -->
+        <AssemblyName>WowPacketParserModule.V1_60_1_70938</AssemblyName>
+        <OutputPath>../WowPacketParser/bin/$(Configuration)/Parsers/</OutputPath>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- 70938 先按「opcode 布局与 70888 相同」验证（0x47 主段同为自 0x0124 起 +1），
+             fallback 到 70888 模块复用那批已修好的 handler；
+             本模块只承载 70938 独有的新增 handler。 -->
+        <ProjectReference Include="..\WowPacketParserModule.V1_60_1_70888\WowPacketParserModule.V1_60_1_70888.csproj" />
+    </ItemGroup>
+</Project>

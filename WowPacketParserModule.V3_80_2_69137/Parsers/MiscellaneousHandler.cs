@@ -29,9 +29,23 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             packet.ReadUInt32("GuildVirtualRealmAddress", idx);
             packet.ReadInt32<AreaId>("AreaID", idx);
 
+            // Classic 1.60 (WhoPackets.cpp operator<<(WhoEntry)): two more int32 after the area,
+            // a {4 x uint32, int8} block and one more flag bit before the guild name.
+            var isForever = ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build);
+            if (isForever)
+            {
+                packet.ReadInt32("ClassicUnkAfterArea0", idx);
+                packet.ReadInt32("ClassicUnkAfterArea1", idx);
+                for (var i = 0; i < 4; ++i)
+                    packet.ReadUInt32("ClassicUnkBlock", idx, i);
+                packet.ReadByte("ClassicUnkByte", idx);
+            }
+
             packet.ResetBitReader();
             var guildNameLen = packet.ReadBits(7);
             packet.ReadBit("IsGM", idx);
+            if (isForever)
+                packet.ReadBit("ClassicUnkFlag", idx);
 
             packet.ReadWoWString("GuildName", guildNameLen, idx);
         }
@@ -138,6 +152,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         public static void HandlePlayerSkinned(Packet packet)
         {
             packet.ReadBit("FreeRepop");
+            // 国服 5.5.4.70579 / 3.80.2.70522：包实为 1716 字节大块（疑似 opcode 错位），整体按未知数据读取
+            var remaining = packet.Length - packet.Position;
+            if (remaining >= 1)
+                packet.ReadBytes("UnkData", (int)remaining);
         }
 
         [Parser(Opcode.SMSG_AREA_POI_UPDATE_RESPONSE)]
@@ -159,7 +177,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         public static void HandleWho(Packet packet)
         {
             packet.ReadUInt32("RequestID");
-            var entriesCount = packet.ReadBits("EntriesCount", 6);
+            // Classic 1.60 writes a plain uint32 entry count instead of the 6 bit field
+            var entriesCount = ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build)
+                ? packet.ReadUInt32("EntriesCount")
+                : packet.ReadBits("EntriesCount", 6);
 
             for (var i = 0; i < entriesCount; ++i)
                 ReadWhoEntry(packet, i);
@@ -241,6 +262,11 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
 
             if (hasInstanceGroupSize)
                 packet.ReadUInt32("InstanceGroupSize");
+
+            // 国服 5.5.4.70579 / 3.80.2.70522：尾部多 6 字节
+            var remaining = packet.Length - packet.Position;
+            if (remaining >= 1)
+                packet.ReadBytes("UnkTail", (int)remaining);
         }
 
         [Parser(Opcode.SMSG_ACCOUNT_MOUNT_UPDATE)]
@@ -293,6 +319,15 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             packet.ReadUInt32("MaxRecruits", "RAFSystem");
             packet.ReadUInt32("MaxRecruitMonths", "RAFSystem");
             packet.ReadUInt32("MaxRecruitmentUses", "RAFSystem");
+            // 国服 5.5.4.70579 / 3.80.2.70522：到此为止（22 字节），其余字段不存在
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                var cnRemaining = packet.Length - packet.Position;
+                if (cnRemaining >= 1)
+                    packet.ReadBytes("UnkTail", (int)cnRemaining);
+                return;
+            }
             packet.ReadUInt32("DaysInCycle", "RAFSystem");
             packet.ReadUInt32("RewardsVersion", "RAFSystem");
             packet.ReadUInt32("CommercePricePollTimeSeconds");
@@ -535,6 +570,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         {
             packet.ReadUInt32("TeleportSpellID");
             packet.ReadUInt32("LoadingScreenID");
+            // 国服 5.5.4.70579 / 3.80.2.70522：尾部多 21 字节
+            var remaining = packet.Length - packet.Position;
+            if (remaining >= 1)
+                packet.ReadBytes("UnkTail", (int)remaining);
         }
 
         [Parser(Opcode.SMSG_START_ELAPSED_TIMER)]
@@ -655,8 +694,18 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         public static void HandleWeatherStatus(Packet packet)
         {
             WeatherState state = packet.ReadInt32E<WeatherState>("State");
-            float grade = packet.ReadSingle("Intensity");
-            Bit unk = packet.ReadBit("Abrupt"); // Type
+            float grade = 0f;
+            Bit unk = default;
+            // 国服 5.5.4.70579 / 3.80.2.70522：Intensity/Abrupt 可能不存在
+            if (packet.Length - packet.Position >= 4)
+            {
+                grade = packet.ReadSingle("Intensity");
+                unk = packet.ReadBit("Abrupt"); // Type
+            }
+            // 国服尾部可能有额外字节
+            var weatherRemaining = packet.Length - packet.Position;
+            if (weatherRemaining >= 1)
+                packet.ReadBytes("UnkTail", (int)weatherRemaining);
 
             Storage.WeatherUpdates.Add(new WeatherUpdate
             {
@@ -900,6 +949,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         {
             packet.ReadPackedGuid128("SourceObjectGUID");
             packet.ReadUInt32("SoundId");
+            // 国服 5.5.4.70579 / 3.80.2.70522：尾部有大量附加数据
+            var remaining = packet.Length - packet.Position;
+            if (remaining >= 1)
+                packet.ReadBytes("UnkTail", (int)remaining);
         }
 
         [Parser(Opcode.SMSG_STOP_SPEAKERBOT_SOUND)]

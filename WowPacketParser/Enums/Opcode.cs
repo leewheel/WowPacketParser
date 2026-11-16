@@ -3938,6 +3938,44 @@ namespace WowPacketParser.Enums
         UMSG_UPDATE_GROUP_MEMBERS,
         UMSG_UPDATE_GUILD,
 
+        // WoW Forever 1.60.1 客户端实际收发、但零售端无对应名的 opcode。
+        // 服务端 Opcodes.h 与 ClassicClientOpcodes.inc 均无记录，无法取得官方名。
+        // 命名沿用本文件既有的 SMSG_UNKNOWN_<值> 惯例，值取 wire 的十六进制，
+        // 以便解析输出里能直接对应原始 opcode，不把包体当成未知块丢弃。
+        // 注：SMSG_UNKNOWN_47035B / 470366 两个名字按 70888 抓包的 wire 值命名，
+        // 在 70425/70532 抓包里它们的 wire 值分别是 0x47035A / 0x470365（70862 起整体 +1）。
+        CMSG_UNKNOWN_3E013D,
+        CMSG_UNKNOWN_3F0085,
+        CMSG_UNKNOWN_3F00BE,
+        CMSG_UNKNOWN_440041,
+        CMSG_UNKNOWN_4400A8,
+        CMSG_UNKNOWN_4400C6,
+        CMSG_UNKNOWN_4400CC,
+        CMSG_UNKNOWN_4400E0,
+        CMSG_UNKNOWN_4400EB,
+        CMSG_UNKNOWN_4400EC,
+        CMSG_UNKNOWN_4400FB,
+        CMSG_UNKNOWN_4400FF,
+        CMSG_UNKNOWN_440111,
+        CMSG_UNKNOWN_440125,
+        CMSG_UNKNOWN_440136,
+        CMSG_UNKNOWN_44013C,
+        CMSG_UNKNOWN_440179,
+        CMSG_UNKNOWN_44017F,
+        CMSG_UNKNOWN_44019A,
+        CMSG_UNKNOWN_44019F,
+        CMSG_UNKNOWN_44017D,
+        SMSG_UNKNOWN_470052,
+        SMSG_UNKNOWN_470376,
+        SMSG_UNKNOWN_470059,
+        SMSG_UNKNOWN_4700F6,
+        SMSG_UNKNOWN_470227,
+        SMSG_UNKNOWN_47035B,
+        SMSG_UNKNOWN_470366,
+        SMSG_UNKNOWN_470377,
+        SMSG_UNKNOWN_470386,
+        SMSG_UNKNOWN_4C0005,
+
         // Tests
         TEST_430_SYNC_PLAYER_MOVE,
         TEST_422_265C,

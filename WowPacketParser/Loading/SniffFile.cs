@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using WowPacketParser.Enums;
 using WowPacketParser.Enums.Version;
@@ -186,7 +187,9 @@ namespace WowPacketParser.Loading
                     var written = false;
 
                     Packets packets = new() { Version = StructureVersion.ProtobufStructureVersion, DumpType = (uint)Settings.DumpFormat };
-                    using (var writer = (Settings.DumpFormatWithTextToFile() ? new StreamWriter(outFileName, true) : null))
+                    // 64 KiB buffer: the text dump of a large sniff easily exceeds 1 GiB, the default
+                    // 1 KiB buffer turned every packet into a separate WriteFile syscall.
+                    using (var writer = (Settings.DumpFormatWithTextToFile() ? new StreamWriter(outFileName, true, new UTF8Encoding(false), 1 << 16) : null))
                     {
                         var firstRead = true;
                         var firstWrite = true;
@@ -225,10 +228,18 @@ namespace WowPacketParser.Loading
                         },
                         packet => // write
                         {
+                            if (MemTraceEnabled)
+                            {
+                                var n = packet.Number;
+                                if (n % 5000 == 0)
+                                    Console.Error.WriteLine(
+                                        $"MEMTRACE pkt={n} opcode={packet.Opcode} len={packet.Length} gc={GC.GetTotalMemory(false) / 1048576}MB ws={Environment.WorkingSet / 1048576}MB");
+                            }
+
                             if (!Console.IsOutputRedirected)
                                 ShowPercentProgress("Processing...", reader.PacketReader.GetCurrentSize(), reader.PacketReader.GetTotalSize());
                             else
-                                Console.WriteLine(reader.PacketReader.GetCurrentSize() * 1.0 / reader.PacketReader.GetTotalSize());
+                                ShowPercentProgressRedirected(reader.PacketReader.GetCurrentSize(), reader.PacketReader.GetTotalSize());
 
                             if (!packet.Status.HasAnyFlag(Settings.OutputFlag) || !packet.WriteToFile)
                             {
@@ -268,14 +279,21 @@ namespace WowPacketParser.Loading
                             if (writer != null)
                             {
                                 // Write to file
-                                var startOffset = writer.BaseStream.Position;
-                                writer.WriteLine(packet.Writer);
-                                writer.Flush();
-
                                 if (_dumpFormat is DumpFormatType.UniversalProtoWithSeparateText)
                                 {
+                                    writer.Flush();
+                                    var startOffset = writer.BaseStream.Position;
+                                    writer.WriteLine(packet.Writer);
+                                    writer.Flush();
+
                                     packet.Holder.BaseData.TextStartOffset = startOffset;
                                     packet.Holder.BaseData.TextLength = (int)(writer.BaseStream.Position - startOffset);
+                                }
+                                else
+                                {
+                                    // No per-packet Flush(): the StreamWriter buffer is 64 KiB now and
+                                    // flushing per packet costs one write syscall per packet.
+                                    writer.WriteLine(packet.Writer);
                                 }
                             }
 // ReSharper restore AccessToDisposedClosure
@@ -499,6 +517,9 @@ namespace WowPacketParser.Loading
         }
 
         private static long _lastPercent;
+        private static readonly bool MemTraceEnabled = Environment.GetEnvironmentVariable("WPP_MEMTRACE") == "1";
+        private static int _lastRedirectedPercent = -1;
+
         static void ShowPercentProgress(string message, long curr, long total)
         {
             var percent = (100 * curr) / total;
@@ -510,6 +531,21 @@ namespace WowPacketParser.Loading
             Console.Write("\r{0} {1}% complete", message, percent);
             if (curr == total)
                 Console.WriteLine();
+        }
+
+        // Redirected stdout: one line per percent step instead of one line per packet
+        // (a big sniff has ~800k packets, so the old code emitted ~800k lines).
+        static void ShowPercentProgressRedirected(long curr, long total)
+        {
+            if (total <= 0)
+                return;
+
+            var percent = (int)((100 * curr) / total);
+            if (percent == _lastRedirectedPercent)
+                return;
+
+            _lastRedirectedPercent = percent;
+            Console.WriteLine($"{percent}% ({curr}/{total} bytes)");
         }
 
         public List<Packet> ReadPackets()

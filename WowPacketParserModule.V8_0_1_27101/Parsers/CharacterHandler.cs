@@ -107,6 +107,17 @@ namespace WowPacketParserModule.V8_0_1_27101.Parsers
             packet.ReadBit("IsDeleted", idx);
             var bits15 = (int)packet.ReadBits(6);
 
+            // Classic 1.60 (QueryPackets.cpp operator<<(PlayerGuidLookupData)): a 9 bit surname
+            // length plus one more 9 bit (always sent empty) follow the 6 bit name length.
+            var isForever = ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build);
+            var classicSurnameLength = 0;
+            var classicFullNameLength = 0;
+            if (isForever)
+            {
+                classicSurnameLength = (int)packet.ReadBits(9);
+                classicFullNameLength = (int)packet.ReadBits(9);
+            }
+
             var count = new int[5];
             for (var i = 0; i < 5; ++i)
                 count[i] = (int)packet.ReadBits(7);
@@ -133,6 +144,10 @@ namespace WowPacketParserModule.V8_0_1_27101.Parsers
                 packet.ReadInt32("TimerunningSeasonID", idx);
 
             data.Name = packet.ReadWoWString("Name", bits15, idx);
+            if (isForever && classicSurnameLength > 0)
+                packet.ReadWoWString("Surname", classicSurnameLength, idx);
+            if (isForever && classicFullNameLength > 0)
+                packet.ReadWoWString("FullName", classicFullNameLength, idx);
 
             return data;
         }

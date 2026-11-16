@@ -12,6 +12,13 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_UPDATE_ACTION_BUTTONS)]
         public static void HandleActionButtons(Packet packet)
         {
+            // 国服 5.5.4.70579 / 3.80.2.70522：结构未破译，整体按原始字节读取（71 字节）
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadBytes("UnkData", (int)(packet.Length - packet.Position));
+                return;
+            }
             for (int i = 0; i < 180; ++i)
             {
                 var packedData = packet.ReadUInt64();

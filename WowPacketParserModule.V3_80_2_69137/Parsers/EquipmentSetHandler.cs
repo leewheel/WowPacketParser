@@ -19,6 +19,16 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_LOAD_EQUIPMENT_SET)]
         public static void HandleEquipmentSetList(Packet packet)
         {
+            // 国服 5.5.4.70579 / 3.80.2.70522：Count + Count×GUID
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                var cnCount = packet.ReadInt32("Count");
+                for (var i = 0; i < cnCount; i++)
+                    packet.ReadPackedGuid128("GUID", i);
+                return;
+            }
+
             var count = packet.ReadInt32("Count");
 
             for (var i = 0; i < count; i++)

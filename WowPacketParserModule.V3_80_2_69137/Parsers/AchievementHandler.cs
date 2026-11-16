@@ -30,7 +30,8 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             packet.ResetBitReader();
 
             var hasDynamicID = packet.ReadBit("HasDynamicID", indexes);
-            if (hasDynamicID)
+            // 国服 5.5.4.70579 / 3.80.2.70522：DynamicID 可能不足 8 字节（47 字节短包）
+            if (hasDynamicID && packet.Length - packet.Position >= 8)
                 packet.ReadUInt64("DynamicID", indexes);
 
             CoreParsers.AchievementHandler.TryUpdateFactionStandingFromCriteria(criteriaId, quantity);

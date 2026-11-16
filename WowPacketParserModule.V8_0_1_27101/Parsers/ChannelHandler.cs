@@ -9,7 +9,8 @@ namespace WowPacketParserModule.V8_0_1_27101.Parsers
         [Parser(Opcode.SMSG_CHANNEL_NOTIFY_JOINED, ClientVersionBuild.V8_1_0_28724)]
         public static void HandleChannelNotifyJoined(Packet packet)
         {
-            var channelLen = packet.ReadBits(8);
+            // Classic 1.60 (Forever): ChannelPackets.cpp writes the name with SizedString::BitsSize<7>.
+            var channelLen = packet.ReadBits(ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build) ? 7 : 8);
             uint channelWelcomeMsgLen = 0;
             if (ClientVersion.AddedInVersion(ClientVersionBuild.V8_2_0_30898))
                 channelWelcomeMsgLen = packet.ReadBits(11);
@@ -33,7 +34,7 @@ namespace WowPacketParserModule.V8_0_1_27101.Parsers
         [Parser(Opcode.SMSG_CHANNEL_NOTIFY_LEFT, ClientVersionBuild.V8_1_0_28724)]
         public static void HandleChannelNotifyLeft(Packet packet)
         {
-            var bits20 = packet.ReadBits(8);
+            var bits20 = packet.ReadBits(ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build) ? 7 : 8);
             packet.ReadBit("Suspended");
             packet.ReadInt32("ChatChannelID");
             packet.ReadWoWString("Channel", bits20);
@@ -46,8 +47,8 @@ namespace WowPacketParserModule.V8_0_1_27101.Parsers
             packet.ReadBit("CreateVoiceSession");
             packet.ReadBit("Internal");
 
-            var channelLength = packet.ReadBits(8);
-            var passwordLength = packet.ReadBits(8);
+            var channelLength = packet.ReadBits(ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build) ? 7 : 8);
+            var passwordLength = packet.ReadBits(ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build) ? 7 : 8);
 
             packet.ResetBitReader();
 

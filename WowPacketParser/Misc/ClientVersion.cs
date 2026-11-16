@@ -1847,10 +1847,28 @@ namespace WowPacketParser.Misc
                 case ClientVersionBuild.V1_60_1_70291:
                 case ClientVersionBuild.V1_60_1_70334:
                 case ClientVersionBuild.V1_60_1_70338:
+                case ClientVersionBuild.V1_60_1_70425:
+                case ClientVersionBuild.V1_60_1_70532:
                     return ClientVersionBuild.V1_60_1_69876;
+                // 70790 STR 正式版使用独立专属模块，解析时控制台直接显示 V1_60_1_70790.dll
+                case ClientVersionBuild.V1_60_1_70790:
+                    return ClientVersionBuild.V1_60_1_70790;
+                // 70862 使用独立专属模块（opcode 布局与 70790 相同，模块独立便于后续 build 再偏移时单独调整）
+                case ClientVersionBuild.V1_60_1_70862:
+                    return ClientVersionBuild.V1_60_1_70862;
+                // 70888 使用独立专属模块（opcode 布局与 70862 相同，模块独立便于后续 build 再偏移时单独调整）
+                case ClientVersionBuild.V1_60_1_70888:
+                    return ClientVersionBuild.V1_60_1_70888;
+                // 70938 使用独立专属模块（初版沿用 70888 的 opcode 派生规则）
+                case ClientVersionBuild.V1_60_1_70938:
+                    return ClientVersionBuild.V1_60_1_70938;
                 // 国服经典服 3.80.x — 使用独立模块 WowPacketParserModule.V3_80_2_69137.dll（fallback 到 V5_5_0_61735 模块）
                 case ClientVersionBuild.V3_8_0_69078:
                 case ClientVersionBuild.V3_80_2_69137:
+                // 国服 MoP 5.5.4.70579 — 实测 opcode 布局与 3.80.x 相同，复用 V3_80_2_69137 模块
+                case ClientVersionBuild.V5_5_4_70579:
+                // 国服经典服 3.80.2 后续 build — 同样复用 V3_80_2_69137 模块
+                case ClientVersionBuild.V3_80_2_70522:
                     return ClientVersionBuild.V3_80_2_69137;
                 case ClientVersionBuild.BattleNetV37165:
                     return ClientVersionBuild.BattleNetV37165;
@@ -1898,6 +1916,20 @@ namespace WowPacketParser.Misc
                     return ClientVersionBuild.V10_0_0_46181;
                 case ClientVersionBuild.V12_0_0_65390:
                     return ClientVersionBuild.V11_0_0_55666;
+                // 70790 专属模块 fallback 到 1.60.1 世代模块（其全部通用 handler 仍生效）
+                case ClientVersionBuild.V1_60_1_70790:
+                    return ClientVersionBuild.V1_60_1_69876;
+                // 70862 opcode 布局与 70790 完全一致：fallback 链 70862 -> 70790 -> 69876，
+                // 直接复用 70790 模块里那批「正式版修好的短包 handler」（属性带 addedInVersion
+                // 语义，加载时按当前 build 判定，70862 会自动命中）。
+                case ClientVersionBuild.V1_60_1_70862:
+                    return ClientVersionBuild.V1_60_1_70790;
+                // 70888 opcode 布局与 70862 完全一致：fallback 链 70888 -> 70862 -> 70790 -> 69876。
+                case ClientVersionBuild.V1_60_1_70888:
+                    return ClientVersionBuild.V1_60_1_70862;
+                // 70938 初版沿用 70888：fallback 链 70938 -> 70888 -> 70862 -> 70790 -> 69876。
+                case ClientVersionBuild.V1_60_1_70938:
+                    return ClientVersionBuild.V1_60_1_70888;
                 // Forever is based on 12.x, so lets fallback for now
                 // Do not add any version checks for Forever handlers in 12.x or before
                 case ClientVersionBuild.V1_60_1_69876:
@@ -1905,6 +1937,8 @@ namespace WowPacketParser.Misc
                 case ClientVersionBuild.V1_60_1_70291:
                 case ClientVersionBuild.V1_60_1_70334:
                 case ClientVersionBuild.V1_60_1_70338:
+                case ClientVersionBuild.V1_60_1_70425:
+                case ClientVersionBuild.V1_60_1_70532:
                     return ClientVersionBuild.V12_0_0_65390;
                 default:
                     return ClientVersionBuild.Zero;
@@ -1938,7 +1972,13 @@ namespace WowPacketParser.Misc
     {
         ClientVersionBuild.V3_8_0_69078 => "3.80.1.69078",
         ClientVersionBuild.V3_80_2_69137 => "3.80.2.69137",
+        ClientVersionBuild.V3_80_2_70522 => "3.80.2.70522",
         ClientVersionBuild.V5_5_4_69155 => "5.5.4.69155",
+        ClientVersionBuild.V5_5_4_70579 => "5.5.4.70579",
+        ClientVersionBuild.V1_60_1_70790 => "1.60.1.70790",
+        ClientVersionBuild.V1_60_1_70862 => "1.60.1.70862",
+        ClientVersionBuild.V1_60_1_70888 => "1.60.1.70888",
+        ClientVersionBuild.V1_60_1_70938 => "1.60.1.70938",
         _ => Build.ToString()
     };
 
@@ -2040,6 +2080,9 @@ namespace WowPacketParser.Misc
                             Trace.WriteLine($"Loading module WowPacketParserModule.{tmpFallback}.dll (fallback)");
 
                             Handler.LoadHandlers(asm, tmpFallback);
+                            // Forever(1.60.1) 等模块无自带 UpdateFieldsHandler，Create 阶段依赖 fallback 模块的
+                            // UpdateFieldsHandlerBase 子类；不注册会导致 UpdateFields.GetHandler() 返回 null → NRE
+                            UpdateFields.LoadUFHandlers(asm, tmpFallback);
                         }
                         catch (FileNotFoundException)
                         {
@@ -2624,9 +2667,11 @@ namespace WowPacketParser.Misc
                 case ClientVersionBuild.V5_5_3_67158:
                 case ClientVersionBuild.V5_5_3_67509:
                 case ClientVersionBuild.V5_5_4_69155:
+                case ClientVersionBuild.V5_5_4_70579:
                 // 国服经典服 3.80.x (MoP Classic China)
                 case ClientVersionBuild.V3_8_0_69078:
                 case ClientVersionBuild.V3_80_2_69137:
+                case ClientVersionBuild.V3_80_2_70522:
                     return true;
                 default:
                     return false;
@@ -2653,6 +2698,12 @@ namespace WowPacketParser.Misc
                 case ClientVersionBuild.V1_60_1_70291:
                 case ClientVersionBuild.V1_60_1_70334:
                 case ClientVersionBuild.V1_60_1_70338:
+                case ClientVersionBuild.V1_60_1_70425:
+                case ClientVersionBuild.V1_60_1_70532:
+                case ClientVersionBuild.V1_60_1_70790:
+                case ClientVersionBuild.V1_60_1_70862:
+                case ClientVersionBuild.V1_60_1_70888:
+                case ClientVersionBuild.V1_60_1_70938:
                     return true;
                 default:
                     return false;

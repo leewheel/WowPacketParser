@@ -180,7 +180,6 @@ namespace WowPacketParserModule.V3_4_5_61815.Parsers
                         Comments = StoreGetters.GetName(StoreNameType.Unit, (int)petGuid.GetEntry(), false) + " - " + operationName
                     });
             }
-
             var actionsCount = packet.ReadInt32("ActionsCount");
             var cooldownsCount = packet.ReadUInt32("CooldownsCount");
             var spellHistoryCount = packet.ReadUInt32("SpellHistoryCount");
@@ -338,7 +337,6 @@ namespace WowPacketParserModule.V3_4_5_61815.Parsers
                         Comments = StoreGetters.GetName(StoreNameType.Unit, (int)petGuid.GetEntry(), false) + " - " + operationName
                     });
             }
-
             var actionsCount = packet.ReadInt32("ActionsCount");
             var cooldownsCount = packet.ReadUInt32("CooldownsCount");
             var spellHistoryCount = packet.ReadUInt32("SpellHistoryCount");

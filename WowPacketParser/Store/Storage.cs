@@ -15,7 +15,15 @@ namespace WowPacketParser.Store
         /* Key: Guid */
 
         // Units, GameObjects, Players, Items
-        public static readonly StoreDictionary<WowGuid, WoWObject> Objects = new StoreDictionary<WowGuid, WoWObject>(new List<SQLOutput>());
+        // 空 SQLOutput 列表 = 无条件收集对象（Store.ProcessFlags 对空列表返回 true）。
+        // 大抓包（70938 的 126MB / 82 万包）实测会把所有 UpdateObject 对象连同
+        // 每个对象上千条 UpdateFields 常驻内存，涨到 30GB+ 直接卡死整机（纯文本输出根本
+        // 不需要这些存量对象）。WPP_NO_OBJSTORE=1 时禁用收集，用于大 dump 的文本导出。
+        public static readonly StoreDictionary<WowGuid, WoWObject> Objects =
+            new StoreDictionary<WowGuid, WoWObject>(
+                Environment.GetEnvironmentVariable("WPP_NO_OBJSTORE") == "1"
+                    ? new List<SQLOutput> { SQLOutput.creature }
+                    : new List<SQLOutput>());
 
         /* Key: Entry */
 

@@ -179,6 +179,10 @@ namespace WowPacketParserModule.Substructures
                     instance.BonusListIDs[j] = packet.ReadUInt32("BonusListID", indexes, j);
             }
 
+            // the caller keeps reading bits from the stream - drop the partially
+            // consumed HasItemBonus byte so the next ReadBit starts a fresh one
+            packet.ResetBitReader();
+
             return instance;
         }
 
@@ -311,7 +315,9 @@ namespace WowPacketParserModule.Substructures
             packet.ReadInt32("ItemID", indexes);
             var itemBonusListCount = packet.ReadUInt32();
             var itemModifiersCount = 0u;
-            if (ClientVersion.Branch == ClientBranch.Retail)
+            // Forever(1.60.1) 基于 12.x 引擎，服务端 ItemBonusKey::operator<< 无条件写 Modifications 计数
+            // （core ItemPacketsCommon.cpp:199-204），旧条件只认 Retail 会漏读 4 字节导致后续字段整体错位。
+            if (ClientVersion.Branch == ClientBranch.Retail || ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
                 itemModifiersCount = packet.ReadUInt32();
 
             for (var i = 0u; i < itemBonusListCount; ++i)

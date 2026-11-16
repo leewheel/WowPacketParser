@@ -11,7 +11,9 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
     [GeneratedCode("UpdateFieldCodeGenerator.Formats.WowPacketParserHandler", "1.0.0.0")]
     public class ActivePlayerData : IActivePlayerData
     {
-        public WowGuid[] InvSlots { get; } = new WowGuid[105];
+        // Classic 1.60 (Forever) writes 145 inventory slots on create (108 + 37 always-empty);
+        // the retail layout only has 105. The extra entries are never sent in updates.
+        public WowGuid[] InvSlots { get; } = new WowGuid[145];
         public WowGuid FarsightObject { get; set; }
         public WowGuid SummonedBattlePetGUID { get; set; }
         public System.Nullable<ulong> Coinage { get; set; }

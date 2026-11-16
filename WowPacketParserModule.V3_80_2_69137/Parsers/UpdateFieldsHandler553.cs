@@ -4493,7 +4493,12 @@ namespace WowPacketParserModule.V3_80_2_69137.UpdateFields.V3_80_2_69137
             var data = new GameObjectData();
             packet.ResetBitReader();
             var rawChangesMask = new int[1];
-            rawChangesMask[0] = (int)packet.ReadBits(21);
+            // 国服 5.5.4.70579 / 3.80.2.70522 实测：GameObject Values 变更掩码为 22 bit（与 5.5.x 国际服一致），
+            // 69137 为 21 bit。少读 1 bit 会让 StateWorldEffectIDs 的 32 bit 计数错位成天文数字
+            // （49 个 ReadUpdateGameObjectData 错误的根源）。
+            var changesMaskBits = (ClientVersion.Build == ClientVersionBuild.V3_80_2_70522 ||
+                                   ClientVersion.Build == ClientVersionBuild.V5_5_4_70579) ? 22 : 21;
+            rawChangesMask[0] = (int)packet.ReadBits(changesMaskBits);
             var changesMask = new BitArray(rawChangesMask);
 
             var hasAssistActionData = false;

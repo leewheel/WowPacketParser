@@ -200,12 +200,29 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         public static void HandleAreaTriggerMessage(Packet packet)
         {
             packet.ReadUInt32("AreaTriggerID");
+            // 国服 5.5.4.70579 / 3.80.2.70522：AreaTriggerID(4) + Byte(1) = 5 字节
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadByte("Unk");
+                return;
+            }
             packet.ReadUInt32("MessageID");
         }
 
         [Parser(Opcode.CMSG_AREA_TRIGGER)]
         public static void HandleClientAreaTrigger(Packet packet)
         {
+            // 国服 5.5.4.70579 / 3.80.2.70522：仅携带 PackedGuid128（14/12/11 字节）
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadPackedGuid128("GUID");
+                var cnRemaining = packet.Length - packet.Position;
+                if (cnRemaining >= 1)
+                    packet.ReadBytes("UnkTail", (int)cnRemaining);
+                return;
+            }
             var entry = packet.ReadEntry("AreaTriggerID");
             var entered = packet.ReadBit("Entered");
             packet.ReadBit("FromClient");

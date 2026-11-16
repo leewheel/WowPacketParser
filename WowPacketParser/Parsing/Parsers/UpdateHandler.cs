@@ -32,6 +32,8 @@ namespace WowPacketParser.Parsing.Parsers
             for (var i = 0; i < count; i++)
             {
                 var type = packet.ReadByte();
+                if (Environment.GetEnvironmentVariable("WPP_DIAG_UO") == "1")
+                    Console.Error.WriteLine($"CORE-UO i={i}/{count} type={type} pos={packet.Position} len={packet.Length} gc={GC.GetTotalMemory(false) / 1048576}MB");
                 var typeString = ClientVersion.AddedInVersion(ClientType.Cataclysm) ? ((UpdateTypeCataclysm)type).ToString() : ((UpdateType)type).ToString();
 
                 var partWriter = new StringBuilderProtoPart(packet.Writer);
@@ -157,7 +159,12 @@ namespace WowPacketParser.Parsing.Parsers
 
                 if (!obj.Movement.HasWpsOrRandMov)
                     if (obj.Movement.Position != newObj.Movement.Position)
-                        if (((obj as Unit).UnitData.Flags & (uint) UnitFlags.IsInCombat) == 0) // movement could be because of aggro so ignore that
+                        // Forever（1.60.1）：重复 CreateObject 的旧对象可能根本没建 legacy UpdateFields
+                        // 字典（70888 实测 1 例，Creature 230834），UnitData.Flags 会 NRE 打断整个
+                        // SMSG_UPDATE_OBJECT。此处按"移动已变化"处理；其它版本仍走原逻辑，行为不变。
+                        if (obj.UpdateFields == null && ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+                            obj.Movement.HasWpsOrRandMov = true;
+                        else if (((obj as Unit).UnitData.Flags & (uint) UnitFlags.IsInCombat) == 0) // movement could be because of aggro so ignore that
                             obj.Movement.HasWpsOrRandMov = true;
             }
         }

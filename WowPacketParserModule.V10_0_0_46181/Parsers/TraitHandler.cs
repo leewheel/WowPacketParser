@@ -36,12 +36,15 @@ namespace WowPacketParserModule.V10_0_0_46181.Parsers
 
             var subtrees = 0u;
             if (ClientVersion.AddedInVersion(ClientBranch.Retail, ClientVersionBuild.V11_0_0_55666)
-                || ClientVersion.AddedInVersion(ClientVersionBuild.V4_4_1_57294))
+                || ClientVersion.AddedInVersion(ClientVersionBuild.V4_4_1_57294)
+                || ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
                 subtrees = packet.ReadUInt32();
 
             switch (type)
             {
                 case 1:
+                // Classic 1.60 (Forever) uses TraitConfigType 4 (CamelotCombat) for Combat
+                case 4 when ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build):
                     packet.ReadInt32("ChrSpecializationID", indexes);
                     packet.ReadInt32("CombatConfigFlags", indexes);
                     packet.ReadInt32("LocalIdentifier", indexes);

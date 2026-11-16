@@ -227,7 +227,10 @@ namespace WowPacketParserModule.V6_0_2_19033.Parsers
         {
             packet.ReadPackedGuid128("TargetGUID");
 
-            if (ClientVersion.AddedInVersion(ClientVersionBuild.V10_1_5_50232))
+            // Classic 1.60 clients only send the target guid, DuelPackets.cpp CanDuel::Read extra bit
+            // is never written by them (sniff: 9 bytes total).
+            if (!ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build) &&
+                ClientVersion.AddedInVersion(ClientVersionBuild.V10_1_5_50232))
                 packet.ReadBit("ToTheDeath");
         }
 

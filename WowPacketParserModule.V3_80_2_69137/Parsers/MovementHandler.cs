@@ -599,6 +599,9 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             packet.ReadUInt32("Reason");
             packet.ReadVector3("MovementOffset");
             packet.ReadInt32("Counter");
+            var remaining = packet.Length - packet.Position;
+            if (remaining >= 1)
+                packet.ReadBytes("UnkTail", (int)remaining);
 
             packet.AddSniffData(StoreNameType.Map, (int)CoreParsers.MovementHandler.CurrentMapId, "NEW_WORLD");
         }
@@ -1145,6 +1148,18 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_MOVE_ENABLE_FULL_SPEED_TURNING_ACK)]
         public static void HandleMoveAck(Packet packet)
         {
+            // 国服 5.5.4.70579 / 3.80.2.70522：部分 ACK（如 MOVE_WATER_WALK_ACK）为短包
+            // 仅携带 MoverGUID + MovementFlags
+            if ((ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                 ClientVersion.Build == ClientVersionBuild.V3_80_2_70522) && packet.Length <= 13)
+            {
+                packet.ReadPackedGuid128("MoverGUID");
+                packet.ReadUInt32("MovementFlags");
+                var cnRemaining = packet.Length - packet.Position;
+                if (cnRemaining >= 1)
+                    packet.ReadBytes("UnkTail", (int)cnRemaining);
+                return;
+            }
             var stats = ReadMovementAck(packet);
             packet.Holder.ClientMove = new() { Mover = stats.MoverGuid, Position = stats.PositionAsVector4 };
             // 国服 3.80.2 尾部可能有额外字节，读取全部剩余
@@ -1182,6 +1197,9 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             var stats = ReadMovementAck(packet);
             packet.Holder.ClientMove = new() { Mover = stats.MoverGuid, Position = stats.PositionAsVector4 };
             packet.ReadInt32("VehicleRecID");
+            var remaining = packet.Length - packet.Position;
+            if (remaining >= 1)
+                packet.ReadBytes("UnkTail", (int)remaining);
         }
 
         [Parser(Opcode.CMSG_MOVE_APPLY_MOVEMENT_FORCE_ACK)]
@@ -1237,9 +1255,78 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             packet.ReadPackedGuid128("ActiveMover");
         }
 
+        // 国服 5.5.4.70579 / 3.80.2.70522：CMSG_TIME_SYNC_RESPONSE 携带完整移动块
+        // 实测结构：GUID+Flags×3+MoveTime+Pos(V4)+Pitch+Elevation+RemoveForces+MoveIndex
+        //           +GravityModifier(f32) + 9bit标志(bit5=Transport块) + [Transport 22B]
+        //           + Counter(u32)+Latency(f32)+Ticks(u32) [+UnkByte]
+        public static void ReadCnTimeSyncMovement(Packet packet)
+        {
+            packet.ReadPackedGuid128("MoverGUID");
+            packet.ReadUInt32("MovementFlags");
+            packet.ReadUInt32("MovementFlags2");
+            packet.ReadUInt32("MovementFlags3");
+            packet.ReadUInt32("MoveTime");
+            packet.ReadVector4("Position");
+            packet.ReadSingle("Pitch");
+            packet.ReadSingle("StepUpStartElevation");
+
+            var removeForcesCount = packet.ReadInt32("RemoveForcesCount");
+            packet.ReadInt32("MoveIndex");
+
+            packet.ReadSingle("GravityModifier");
+
+            for (var i = 0; i < removeForcesCount; i++)
+                packet.ReadPackedGuid128("RemoveForcesIDs", i);
+
+            packet.ResetBitReader();
+            var hasStandingOnGameObjectGUID = packet.ReadBit("HasStandingOnGameObjectGUID");
+            packet.ReadBit("HasTransportData");
+            var hasFall = packet.ReadBit("HasFallData");
+            packet.ReadBit("HasSpline");
+            packet.ReadBit("HeightChangeFailed");
+            var hasTransportBlock = packet.ReadBit("RemoteTimeValid"); // 国服实测 bit5 携带 transport 块
+            var hasInertia = packet.ReadBit("HasInertia");
+            var hasAdvFlying = packet.ReadBit("HasAdvFlying");
+            packet.ReadBit("HasDriveStatus");
+
+            if (hasStandingOnGameObjectGUID)
+                packet.ReadPackedGuid128("StandingOnGameObjectGUID");
+
+            if (hasTransportBlock)
+            {
+                packet.ReadPackedGuid128("TransportGuid");
+                packet.ReadVector4("TransportOffset");
+                packet.ReadByte("TransportSeat");
+                packet.ReadBytes("TransportMoveTime", 3);
+            }
+
+            if (hasInertia)
+                ReadInertiaData(packet, "Inertia");
+
+            if (hasAdvFlying)
+                ReadAdvFlyingData(packet, "AdvFlying");
+
+            if (hasFall)
+                ReadFallData(packet, "FallData");
+
+            packet.ReadUInt32("Counter");
+            packet.ReadSingle("Latency");
+            packet.ReadUInt32("Ticks");
+            var remaining = packet.Length - packet.Position;
+            if (remaining >= 1)
+                packet.ReadBytes("UnkTail", (int)remaining);
+        }
+
         [Parser(Opcode.CMSG_TIME_SYNC_RESPONSE)]
         public static void HandleTimeSyncResp(Packet packet)
         {
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                ReadCnTimeSyncMovement(packet);
+                return;
+            }
+
             packet.ReadUInt32("Counter");
             packet.ReadUInt32("Ticks");
         }
@@ -1247,6 +1334,14 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_TIME_SYNC_RESPONSE_FAILED)]
         public static void HandleTimeSyncRespFailed(Packet packet)
         {
+            // 国服 3.80.2：此包为 PackedGuid128（2B 空 guid 或 9B 玩家 guid），而非 u32 序号
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadPackedGuid128("GUID");
+                return;
+            }
+
             packet.ReadUInt32("SequenceIndex");
         }
 

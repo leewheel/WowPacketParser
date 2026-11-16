@@ -64,6 +64,24 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
 
         public static void ReadVisualItemInfo(Packet packet, params object[] idx)
         {
+            // 国服 5.5.4.70579 / 3.80.2.70522：23 字节结构
+            // 实测（70579 ENUM 载荷 19 items × 23B，偏移 114..551，delta 恒为 23）：
+            //   display u32 + appearance u32（常与 display 相同） + invType u8 + subClass u8
+            //   + secApp i32 + itemID i32 + transmog i32 + unk u8 = 23B
+            // 标准 22B 结构为 display u32 + invType u8 + enchant u32 + subClass u8 + secApp + itemID + transmog
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadUInt32("DisplayID", idx);
+                packet.ReadUInt32("AppearanceID", idx);
+                packet.ReadByteE<InventoryType>("InvType", idx);
+                packet.ReadByte("Subclass", idx);
+                packet.ReadInt32("SecondaryItemModifiedAppearanceID", idx);
+                packet.ReadInt32("ItemID", idx);
+                packet.ReadInt32("TransmogrifiedItemID", idx);
+                packet.ReadByte("Unk", idx);
+                return;
+            }
             packet.ReadUInt32("DisplayID", idx);
             packet.ReadByteE<InventoryType>("InvType", idx);
             packet.ReadUInt32("DisplayEnchantID", idx);
@@ -123,6 +141,11 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             packet.ReadUInt32("OverrideSelectScreenFileDataID", idx);
             packet.ReadUInt32("Unused1110_1", idx);
 
+            // 国服 5.5.4.70579 / 3.80.2.70522：customizations 前有 8 字节未识别字段（实测恒为 0）
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+                packet.ReadUInt64("UnkBeforeCustomizations", idx);
+
             for (var j = 0u; j < customizationCount; ++j)
                 ReadChrCustomizationChoice(packet, idx, "Customizations", j);
 
@@ -170,6 +193,11 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
 
             for (var j = 0; j < mailSenderLengths.Length; ++j)
                 packet.ReadDynamicString("MailSender", mailSenderLengths[j], idx);
+
+            // 国服 5.5.4.70579 / 3.80.2.70522：mail 段后有 u32 未识别字段（实测 0/1/4）
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+                packet.ReadUInt32("UnkAfterMail", idx);
         }
 
         public static void ReadCharacterListEntry(Packet packet, params object[] idx)
@@ -198,6 +226,11 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             packet.ReadBit("HasHeritageArmor", idx);
             packet.ReadBit("IsLocked", idx);
             packet.ReadBit("Unused1027", idx);
+            // 国服 5.5.4.70579 / 3.80.2.70522：每条 6 字节（标准 2 字节），
+            // 5 bits 后跟 u32 Unk（实测 0x80000000）
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+                packet.ReadUInt32("Unk", idx);
         }
 
         public static void ReadWarbandGroupMember(Packet packet, params object[] idx)
@@ -417,6 +450,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             packet.ReadInt32("XpToAdd");
             packet.ReadInt32("XpGainReason");
             packet.ReadInt32("XpAbortReason");
+            // 国服 5.5.4.70579 / 3.80.2.70522：尾部有大量附加数据（疑似结构错映射）
+            var remaining = packet.Length - packet.Position;
+            if (remaining >= 1)
+                packet.ReadBytes("UnkTail", (int)remaining);
         }
 
         [Parser(Opcode.SMSG_NEUTRAL_PLAYER_FACTION_SELECT_RESULT)]
@@ -506,6 +543,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         public static void HandleTitleEarned(Packet packet)
         {
             packet.ReadUInt32("Index");
+            // 国服 5.5.4.70579 / 3.80.2.70522：尾部有附加数据
+            var remaining = packet.Length - packet.Position;
+            if (remaining >= 1)
+                packet.ReadBytes("UnkTail", (int)remaining);
         }
 
         [Parser(Opcode.SMSG_CHAR_CUSTOMIZE_FAILURE)]
@@ -716,6 +757,19 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_STAND_STATE_CHANGE)]
         public static void HandleStandStateChange(Packet packet)
         {
+            // 国服 5.5.4.70579 / 3.80.2.70522：GUID(10) + 3×UInt32（22 字节）
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadPackedGuid128("GUID");
+                packet.ReadUInt32("Unk1");
+                packet.ReadUInt32("Unk2");
+                packet.ReadUInt32("Unk3");
+                var cnRemaining = packet.Length - packet.Position;
+                if (cnRemaining >= 1)
+                    packet.ReadBytes("UnkTail", (int)cnRemaining);
+                return;
+            }
             packet.ReadByteE<StandState>("StandState");
         }
 
@@ -909,6 +963,13 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         public static void HandleUndeleteCharacter(Packet packet)
         {
             packet.ReadInt32("ClientToken");
+            // 国服 5.5.4.70579 / 3.80.2.70522：ClientToken(4) + Byte(1) = 5 字节
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadByte("Unk");
+                return;
+            }
             packet.ReadPackedGuid128("CharacterGuid");
         }
 

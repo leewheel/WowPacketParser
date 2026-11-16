@@ -19,6 +19,14 @@ namespace WowPacketParser.Misc
 
         public void Resize(uint newSize)
         {
+            // 长度来自包内裸 u32，一旦结构错位就会给出上亿/十亿级数字，
+            // 下面 Capacity = newCount 会一次性申请几十 GB（70938 的 ActivePlayer
+            // updatefields 实测触发过 12.8GB 单次分配，直接卡死整机）。
+            // WoW 的 update field 数组最大也就几千项，超过这个量级必然读错。
+            const uint MaxReasonableSize = 1_000_000;
+            if (newSize > MaxReasonableSize)
+                throw new System.IO.InvalidDataException($"DynamicUpdateField.Resize: unreasonable size {newSize}");
+
             int newCount = (int)newSize; // this is stupid but packets have unsigned values in them and this method is intended to be used in packet readers
             int current = _values.Count;
             if (newCount < current)

@@ -81,9 +81,18 @@ namespace WowPacketParserModule.V12_0_0_65390.Parsers
                     {
                         var updateValues = new UpdateValues();
                         var updatefieldSize = packet.ReadUInt32();
+                        if (Environment.GetEnvironmentVariable("WPP_DIAG_UO") == "1")
+                            Console.Error.WriteLine($"UO i={i} type={type} pos={packet.Position} len={packet.Length} ufsize={updatefieldSize} gc={GC.GetTotalMemory(false) / 1048576}MB");
+                        // 防御：updatefieldSize 是裸 u32，一旦读取错位会给出天文数字，
+                        // 直接 new byte[huge] 会把进程吃到几十 GB（70938 的 126KB
+                        // SMSG_UPDATE_OBJECT 实测触发过 12.8GB）。超出现有剩余字节一律报错终止该包。
+                        if (updatefieldSize > (uint)(packet.Length - packet.Position))
+                            throw new System.IO.InvalidDataException(
+                                $"UpdateValues block size {updatefieldSize} exceeds remaining packet bytes {packet.Length - packet.Position} (object #{i})");
                         var handler = CoreFields.UpdateFields.GetHandler();
                         updateValues.Fields = new();
-                        using (var fieldsData = new Packet(packet.ReadBytes((int)updatefieldSize), packet.Opcode, packet.Time, packet.Direction, packet.Number, packet.Writer, packet.FileName))
+                        var rawFields = packet.ReadBytes((int)updatefieldSize);
+                        using (var fieldsData = new Packet(rawFields, packet.Opcode, packet.Time, packet.Direction, packet.Number, packet.Writer, packet.FileName))
                         {
                             WoWObject obj;
                             Storage.Objects.TryGetValue(guid, out obj);
@@ -109,10 +118,22 @@ namespace WowPacketParserModule.V12_0_0_65390.Parsers
                                 }
                             }
 
-                            ReadUpdateEntityFragmentData(obj, fragments, updateValues, handler, fieldsData, i);
+                            if (Environment.GetEnvironmentVariable("WPP_DUMP_UF") == "1")
+                            {
+                                var sb = new System.Text.StringBuilder();
+                                foreach (var f in fragments)
+                                    sb.Append(f.UniversalValue).Append(' ');
+                                DiagContext = $"values objType={obj?.Type} frags=[{sb}]";
+                            }
 
+                            ReadFragmentDataForeverTolerant(
+                                () => ReadUpdateEntityFragmentData(obj, fragments, updateValues, handler, fieldsData, i),
+                                packet, fieldsData, rawFields);
                             if (fieldsData.Position != fieldsData.Length)
+                            {
                                 packet.WriteLine($"Updatefields not fully read! Current position: {fieldsData.Position} Length: {fieldsData.Length} Bytes remaining: {fieldsData.Length - fieldsData.Position}");
+                                DumpUpdateFieldsMismatch(packet, fieldsData, rawFields, i, obj, fragments);
+                            }
                         }
                         updateObject.Updated.Add(new UpdateObject{Guid = guid, Values = updateValues, TextStartOffset = partWriter.StartOffset, TextLength = partWriter.Length, Text = partWriter.Text});
                         break;
@@ -131,6 +152,23 @@ namespace WowPacketParserModule.V12_0_0_65390.Parsers
                     }
                 }
             }
+        }
+
+        // 诊断：只有在 WPP_DUMP_UF=1 时输出，用于把 "Updatefields not fully read" 的
+        // values 块原样导出，离线按服务端 UpdateFields.h 的权威布局核算。
+        private static void DumpUpdateFieldsMismatch(Packet packet, Packet fieldsData, byte[] raw, int idx, WoWObject obj, List<WowCSEntityFragment> fragments)
+        {
+            if (Environment.GetEnvironmentVariable("WPP_DUMP_UF") != "1")
+                return;
+
+            var fragList = new List<string>();
+            if (fragments != null)
+                foreach (var f in fragments)
+                    fragList.Add(f.UniversalValue.ToString());
+
+            Console.Error.WriteLine(
+                $"UFDATA obj#{idx} type={obj?.GetType().Name ?? "null"} objType={obj?.Type} len={raw.Length} pos={fieldsData.Position} " +
+                $"frags=[{string.Join(",", fragList)}] hex={BitConverter.ToString(raw).Replace("-", "")}");
         }
 
         private static WowCSEntityFragment TransformFragment1127(Packet packet, string name, byte fragmentId, int idx, int fragmentIdx) =>
@@ -155,12 +193,62 @@ namespace WowPacketParserModule.V12_0_0_65390.Parsers
             return fragmentIds;
         }
 
+        // ---------------------------------------------------------------------------
+        // Forever (1.60.1, e.g. build 70425) runs a customized 12.x update-fields layout
+        // whose per-fragment field boundaries diverge from the shared V12_1_5_70340
+        // handler that GetHandler() falls back to for Forever builds. For a minority of
+        // fragments the shared handler reads a misaligned mask/count and over-runs the
+        // bounded fields sub-packet (EndOfStream / out-of-range index). Instead of
+        // letting the exception fail the WHOLE SMSG_UPDATE_OBJECT packet (dropping every
+        // other object in it), stop the fragment read gracefully: already-parsed objects
+        // are kept, the divergent fragment keeps its partial fields, and the existing
+        // "Updatefields not fully read" check reports the remainder. Guarded to Forever
+        // so real 12.x / other-version behaviour stays byte-for-byte unchanged.
+        // 诊断用：记录当前正在读取的 fragment，便于定位分歧发生点
+        internal static string DiagCurrentFragment;
+        internal static string DiagContext;
+
+        private static void ReadFragmentDataForeverTolerant(Action read, Packet packet, Packet fieldsData, byte[] raw = null)
+        {
+            if (!ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                read();
+                return;
+            }
+
+            try
+            {
+                read();
+            }
+            catch (Exception ex) when (ex is System.IO.EndOfStreamException ||
+                                       ex is System.IO.InvalidDataException ||
+                                       ex is ArgumentException ||
+                                       ex is IndexOutOfRangeException ||
+                                       ex is InvalidOperationException ||
+                                       ex is OverflowException)
+            {
+            {
+                packet.WriteLine($"Forever update-fields divergence: stopped fragment read at {fieldsData.Position}/{fieldsData.Length} ({ex.GetType().Name})");
+                if (Environment.GetEnvironmentVariable("WPP_DUMP_UF") == "1")
+                {
+                    Console.Error.WriteLine($"UFDIV pos={fieldsData.Position} len={fieldsData.Length} type={ex.GetType().Name} frag={DiagCurrentFragment} ctx={DiagContext} msg={ex.Message}");
+                    if (raw != null)
+                        Console.Error.WriteLine($"UFDIVHEX len={raw.Length} hex={BitConverter.ToString(raw).Replace("-", "")}");
+                }
+                DiagCurrentFragment = null;
+            }
+            }
+        }
+
         private static void ReadCreateEntityFragmentData(WoWObject obj, CreateObject createObject, CoreParsers.UpdateFieldsHandlerBase handler, Packet fieldsData, UpdateFieldFlag flags, int index)
         {
             foreach (var fragment in obj.EntityFragments)
             {
                 if (WowCSUtilities.IsIndirect(fragment.UniversalValue) && !fieldsData.ReadBool("IndirectFragmentActive [" + fragment.UniversalValue + "]", index))
                     continue;
+
+                if (Environment.GetEnvironmentVariable("WPP_DUMP_UF") == "1")
+                    DiagCurrentFragment = fragment.UniversalValue.ToString();
 
                 switch (fragment.UniversalValue)
                 {
@@ -267,11 +355,16 @@ namespace WowPacketParserModule.V12_0_0_65390.Parsers
                 if (WowCSUtilities.IsIndirect(existingFragment.UniversalValue) && !changedFragments[fragmentBitIndex + 1])
                     continue;
 
+                if (Environment.GetEnvironmentVariable("WPP_DUMP_UF") == "1")
+                    DiagCurrentFragment = existingFragment.UniversalValue.ToString();
+
                 switch (existingFragment.UniversalValue)
                 {
                     case WowCSEntityFragments.CGObject:
                     {
                         var updateTypeFlag = fieldsData.ReadUInt32();
+                        if (Environment.GetEnvironmentVariable("WPP_TRACE_PD") == "1")
+                            Console.Error.WriteLine($"CGOBJ flag=0x{updateTypeFlag:X} pos={fieldsData.Position} len={fieldsData.Length}");
                         if ((updateTypeFlag & 0x0001) != 0)
                         {
                             var data = handler.ReadUpdateObjectData(fieldsData, index);
@@ -301,8 +394,12 @@ namespace WowPacketParserModule.V12_0_0_65390.Parsers
 
                             updateValues.Fields.UpdateData(data);
                         }
+                        if (Environment.GetEnvironmentVariable("WPP_TRACE_PD") == "1")
+                            Console.Error.WriteLine($"CGOBJ after-unit flag=0x{updateTypeFlag:X} pos={fieldsData.Position} len={fieldsData.Length}");
                         if ((updateTypeFlag & 0x0040) != 0)
                             handler.ReadUpdatePlayerData(fieldsData, index);
+                        if (Environment.GetEnvironmentVariable("WPP_TRACE_PD") == "1")
+                            Console.Error.WriteLine($"CGOBJ after-unit/player flag=0x{updateTypeFlag:X} pos={fieldsData.Position} len={fieldsData.Length}");
                         if ((updateTypeFlag & 0x0080) != 0)
                             handler.ReadUpdateActivePlayerData(fieldsData, index);
                         if ((updateTypeFlag & 0x0100) != 0)
@@ -372,16 +469,35 @@ namespace WowPacketParserModule.V12_0_0_65390.Parsers
 
             createObject.Values.Fields = new();
             var updatefieldSize = packet.ReadUInt32();
-            using (var fieldsData = new Packet(packet.ReadBytes((int)updatefieldSize), packet.Opcode, packet.Time, packet.Direction, packet.Number, packet.Writer, packet.FileName))
+            if (Environment.GetEnvironmentVariable("WPP_DIAG_UO") == "1")
+                Console.Error.WriteLine($"UO-CREATE i={index} objType={objType} pos={packet.Position} len={packet.Length} ufsize={updatefieldSize} gc={GC.GetTotalMemory(false) / 1048576}MB");
+            if (updatefieldSize > (uint)(packet.Length - packet.Position))
+                throw new System.IO.InvalidDataException(
+                    $"CreateObject updatefield size {updatefieldSize} exceeds remaining packet bytes {packet.Length - packet.Position} (object #{index})");
+            var rawCreateFields = packet.ReadBytes((int)updatefieldSize);
+            using (var fieldsData = new Packet(rawCreateFields, packet.Opcode, packet.Time, packet.Direction, packet.Number, packet.Writer, packet.FileName))
             {
                 var flags = fieldsData.ReadByteE<UpdateFieldFlag>("FieldFlags", index);
                 obj.EntityFragments = ReadEntityFragments(fieldsData, "EntityFragmentID", index);
                 var handler = CoreFields.UpdateFields.GetHandler();
 
-                ReadCreateEntityFragmentData(obj, createObject, handler, fieldsData, flags, index);
+                if (Environment.GetEnvironmentVariable("WPP_DUMP_UF") == "1")
+                {
+                    var sb = new System.Text.StringBuilder();
+                    foreach (var f in obj.EntityFragments)
+                        sb.Append(f.UniversalValue).Append(' ');
+                    DiagContext = $"create objType={objType} flags={flags} frags=[{sb}]";
+                }
+
+                ReadFragmentDataForeverTolerant(
+                    () => ReadCreateEntityFragmentData(obj, createObject, handler, fieldsData, flags, index),
+                    packet, fieldsData, rawCreateFields);
 
                 if (fieldsData.Position != fieldsData.Length)
+                {
                     packet.WriteLine($"Updatefields not fully read! Current position: {fieldsData.Position} Length: {fieldsData.Length} Bytes remaining: {fieldsData.Length - fieldsData.Position}");
+                    DumpUpdateFieldsMismatch(packet, fieldsData, rawCreateFields, index, obj, obj.EntityFragments);
+                }
             }
 
             if (obj is AreaTriggerCreateProperties createProperties)

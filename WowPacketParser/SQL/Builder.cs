@@ -217,8 +217,9 @@ namespace WowPacketParser.SQL
                     return [TargetedDatabase.Dragonflight, TargetedDatabase.WotlkClassic, TargetedDatabase.CataClassic];
                 case ClientType.TheWarWithin:
                     return [TargetedDatabase.TheWarWithin, TargetedDatabase.CataClassic];
-                case ClientType.Midnight:
-                    return [TargetedDatabase.Midnight];
+                case ClientType.Midnight: // value 11 is shared with ClientType.Forever (WoW Forever 1.60.1)
+                    return [TargetedDatabase.Midnight, TargetedDatabase.Classic,
+                            TargetedDatabase.WrathOfTheLichKing, TargetedDatabase.BattleForAzeroth];
                 default:
                     return [];
             }

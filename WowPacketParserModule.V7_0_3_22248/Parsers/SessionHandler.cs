@@ -25,6 +25,15 @@ namespace WowPacketParserModule.V7_0_3_22248.Parsers
         [Parser(Opcode.SMSG_LOGOUT_COMPLETE, ClientVersionBuild.V7_1_0_22900)]
         public static void HandleLogoutComplete(Packet packet)
         {
+            // Classic 1.60 LogoutComplete::Write emits OptionalInit(SwitchGameMode) + FlushBits (= 1 byte)
+            if (!ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+                return;
+
+            var remaining = packet.Length - packet.Position;
+            if (remaining == 1)
+                packet.ReadBit("SwitchGameMode");
+            else if (remaining > 0)
+                packet.ReadBytes("UnknownData", (int)remaining);
         }
 
         [Parser(Opcode.CMSG_LOGOUT_REQUEST, ClientVersionBuild.V7_1_0_22900)]

@@ -142,6 +142,14 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_SELL_RESPONSE)]
         public static void HandleSellResponse(Packet packet)
         {
+            // 国服 5.5.4.70579 / 3.80.2.70522：ItemID(4) + Result(1) = 5 字节
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadInt32<ItemId>("ItemID");
+                packet.ReadByte("Result");
+                return;
+            }
             packet.ReadPackedGuid128("VendorGUID");
             var itemGuidCount = packet.ReadUInt32("ItemGuidCount");
 
@@ -211,6 +219,15 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         public static void HandleItemEnchantTimeUpdate(Packet packet)
         {
             packet.ReadPackedGuid128("Item Guid");
+            // 国服 5.5.4.70579 / 3.80.2.70522：guid 之后直接是尾部 4 字节
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                var cnRemaining = packet.Length - packet.Position;
+                if (cnRemaining >= 1)
+                    packet.ReadBytes("UnkTail", (int)cnRemaining);
+                return;
+            }
             packet.ReadUInt32("DurationLeft");
             packet.ReadUInt32("Slot");
             packet.ReadPackedGuid128("Player Guid");

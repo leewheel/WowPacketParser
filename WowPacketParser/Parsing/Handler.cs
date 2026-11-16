@@ -122,6 +122,8 @@ namespace WowPacketParser.Parsing
 
             if (hasHandler && Settings.DumpFormat != DumpFormatType.HexOnly)
             {
+                if (Environment.GetEnvironmentVariable("WPP_DIAG_UO") == "1" && opcode == Opcode.SMSG_UPDATE_OBJECT)
+                    Console.Error.WriteLine($"UOHANDLER {handler.Method.DeclaringType?.FullName}.{handler.Method.Name} vdb={ClientVersion.VersionDefiningBuild}");
                 if (Settings.DumpFormat == DumpFormatType.SniffDataOnly)
                 {
                     var attrs = handler.Method.GetCustomAttributes(typeof(HasSniffDataAttribute), false);

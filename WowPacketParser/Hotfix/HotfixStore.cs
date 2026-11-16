@@ -70,14 +70,28 @@ namespace WowPacketParser.Hotfix
 
             var hotfixSerializer = hotfixSerializers.First();
 
+            //By leewheel 2026-11-17
+            // 原写法是 typeInfo.GetCustomAttributes<HotfixStructureAttribute>()（泛型扩展方法）。
+            // 实测在 1.60 模块（WowPacketParserModule.V1_60_1_69876.dll）上它恒返回空：
+            // 同一个类型用 GetCustomAttributes(true) 明确能拿到 HotfixStructureAttribute，
+            // 换成泛型版本就是 0 个，于是所有 [HotfixStructure] 都不注册 —— SpellDuration
+            // 因此一直退到 HotfixBlobHandler 内部 switch 的 case DB2Hash.SpellDuration，
+            // 走 V12 那个只读 3 个字段的硬编码 handler，16 字节记录剩 4 字节报
+            // "has incorrect structure OR optional data"。
+            // 改用非泛型重载 + 类型过滤：行为完全等价（都是比较 Attribute 类型），
+            // 不依赖泛型反射，且对其他版本模块同样成立。
             foreach (var typeInfo in types)
             {
-                foreach (var attrInfo in typeInfo.GetCustomAttributes<HotfixStructureAttribute>())
+                foreach (var rawAttr in typeInfo.GetCustomAttributes(typeof(HotfixStructureAttribute)))
                 {
+                    if (rawAttr is not HotfixStructureAttribute attrInfo)
+                        continue;
+
                     _stores[attrInfo.Hash] = (IHotfixStore) Activator.CreateInstance(typeof (HotfixStore<>).MakeGenericType(typeInfo),
                         Activator.CreateInstance(hotfixSerializer.MakeGenericType(typeInfo)));
                 }
             }
+            //End By leewheel
         }
     }
 }

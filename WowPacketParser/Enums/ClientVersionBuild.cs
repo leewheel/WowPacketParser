@@ -1167,14 +1167,32 @@ namespace WowPacketParser.Enums
         V1_60_1_70245 = 70245, // beta
         V1_60_1_70291 = 70291, // beta (opcode groups shifted, see V1_60_1_70338)
         V1_60_1_70334 = 70334, // beta
-        V1_60_1_70338 = 70338, // beta (current)
+        V1_60_1_70338 = 70338, // beta
+        // 国服 Forever 1.60.1 后续 build（2026-10-16 抓包）— opcode/updatefields 沿用 70338 布局
+        V1_60_1_70425 = 70425, // beta
+        // 国服 Forever 1.60.1 build 70532（2026-10-23 抓包）— opcode/updatefields 沿用 70338 布局
+        V1_60_1_70532 = 70532, // beta (current)
+        // 70790 STR 正式版（2026-11-05 抓包）— opcode/updatefields 沿用 70338 布局
+        V1_60_1_70790 = 70790, // release
+        // 70862（2026-11-07 抓包）— 与 70790 逐 opcode 载荷指纹对照一致（0x47 主段同一 +1 偏移），
+        // 使用独立模块 WowPacketParserModule.V1_60_1_70862.dll
+        V1_60_1_70862 = 70862, // release
+        // 70888（2026-11-12 抓包）— 与 70862 逐 opcode 载荷指纹对照一致（0x47 主段同一 +1 偏移），
+        // 使用独立模块 WowPacketParserModule.V1_60_1_70888.dll
+        V1_60_1_70888 = 70888, // release
+        // 70938（2026-11-15 抓包）— 初版沿用 70888 的派生规则（0x47 主段自 index 0x0124 起 +1），
+        // 使用独立模块 WowPacketParserModule.V1_60_1_70938.dll
+        V1_60_1_70938 = 70938, // release (current)
 
         V5_5_4_69155 = 69155, // live
+        V5_5_4_70579 = 70579, // live
         // 国服经典服 3.80.x builds (包结构基于 V5_5_3，opcode 有 0x0C0000 偏移)
         V3_8_0_69078 = 69078,
         // 3.80.2（build 69137）唯一注册名：模块加载器按 WowPacketParserModule.V3_80_2_69137.dll
         // 查找程序集；UpdateFields 命名空间末段也由 LoadUFHandlers 的 Enum.TryParse 按此名解析。
         V3_80_2_69137 = 69137,
+        // 3.80.2 后续 build（2026-10-22 抓包实测）— 包结构与 69137 一致，复用 V3_80_2_69137 模块
+        V3_80_2_70522 = 70522,
         // Battle.net - should probably not mix this but oh well
         BattleNetV37165 = 37165,
 

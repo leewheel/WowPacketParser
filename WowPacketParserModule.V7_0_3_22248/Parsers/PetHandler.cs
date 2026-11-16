@@ -89,6 +89,15 @@ namespace WowPacketParserModule.V7_0_3_22248.Parsers
                     });
             }
 
+            // Classic 1.60 (Forever) writes 18 action button slots before the counts
+            // (PetPackets.cpp PetSpells::Write): the 10 above, then ActionButtons[0..3],
+            // 0x16000000 and ActionButtons[7..9] again.
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                for (var i = 0; i < 8; ++i)
+                    packet.ReadInt32("ClassicExtraActionButton", i);
+            }
+
             var actionsCount = packet.ReadInt32("ActionsCount");
             var cooldownsCount = packet.ReadUInt32("CooldownsCount");
             var spellHistoryCount = packet.ReadUInt32("SpellHistoryCount");
@@ -98,7 +107,8 @@ namespace WowPacketParserModule.V7_0_3_22248.Parsers
 
             for (int i = 0; i < cooldownsCount; i++)
             {
-                if (ClientVersion.AddedInVersion(ClientVersionBuild.V7_1_0_22900))
+                if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build) ||
+                    ClientVersion.AddedInVersion(ClientVersionBuild.V7_1_0_22900))
                     ReadPetSpellCooldownData(packet, i, "PetSpellCooldown");
                 else
                     V6_0_2_19033.Parsers.PetHandler.ReadPetSpellCooldownData(packet, i, "PetSpellCooldown");
@@ -106,7 +116,8 @@ namespace WowPacketParserModule.V7_0_3_22248.Parsers
 
             for (int i = 0; i < spellHistoryCount; i++)
             {
-                if (ClientVersion.AddedInVersion(ClientVersionBuild.V7_1_0_22900))
+                if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build) ||
+                    ClientVersion.AddedInVersion(ClientVersionBuild.V7_1_0_22900))
                     ReadPetSpellHistoryData(packet, i, "PetSpellHistory");
                 else
                     V6_0_2_19033.Parsers.PetHandler.ReadPetSpellHistoryData(packet, i, "PetSpellHistory");

@@ -2,6 +2,7 @@
 // DO NOT EDIT
 // </auto-generated>
 
+using System;
 using System.CodeDom.Compiler;
 using System.Collections;
 using System.Linq;
@@ -32,6 +33,8 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             var rawChangesMask = new int[1];
             rawChangesMask[0] = (int)packet.ReadBits(4);
             var changesMask = new BitArray(rawChangesMask);
+            if (Environment.GetEnvironmentVariable("WPP_DUMP_UF") == "1")
+                Console.Error.WriteLine($"OBJMASK {rawChangesMask[0]:X2} len={packet.Length} posAfterMask={packet.Position}");
 
             packet.ResetBitReader();
             if (changesMask[0])
@@ -232,6 +235,15 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             for (var i = 0; i < 13; ++i)
             {
                 data.Enchantment[i] = ReadCreateItemEnchantment(packet, indexes, "Enchantment", i);
+            }
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                // Classic 1.60.1.70009: the client reads 14 enchantment slots
+                // (ItemData create reader rva 0xA78B00 loops to 0xE).
+                packet.ReadInt32("ClassicEnchantment14ID", indexes);
+                packet.ReadUInt32("ClassicEnchantment14Duration", indexes);
+                packet.ReadInt16("ClassicEnchantment14Charges", indexes);
+                packet.ReadUInt16("ClassicEnchantment14Inactive", indexes);
             }
             if ((flags & UpdateFieldFlag.Owner) != UpdateFieldFlag.None)
             {
@@ -719,6 +731,11 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             data.ItemID = packet.ReadInt32("ItemID", indexes);
             data.SecondaryItemModifiedAppearanceID = packet.ReadInt32("SecondaryItemModifiedAppearanceID", indexes);
             data.ConditionalItemAppearanceID = packet.ReadInt32("ConditionalItemAppearanceID", indexes);
+            // Classic 1.60.1.70009: VisibleItem::WriteCreate emits an extra int32 at +0xC
+            // (client VisibleItem create reader rva 0xAD8850). Missing it shifts everything
+            // that follows by 4 bytes per visible item, i.e. 12 bytes for the 3 unit items.
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+                packet.ReadInt32("ClassicUnk0C", indexes);
             data.ItemAppearanceModID = packet.ReadUInt16("ItemAppearanceModID", indexes);
             data.ItemVisual = packet.ReadUInt16("ItemVisual", indexes);
             data.ItemModifiedAppearanceID = packet.ReadUInt32("ItemModifiedAppearanceID", indexes);
@@ -735,7 +752,17 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             var data = new VisibleItem();
             packet.ResetBitReader();
             var rawChangesMask = new int[1];
-            rawChangesMask[0] = (int)packet.ReadBits(11);
+            var hasClassicUnk0C = false;
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                // Classic 1.60.1.70009: 12-bit mask; bit 6 is the extra int32 after
+                // ConditionalItemAppearanceID and retail bits 6..10 move up to 7..11.
+                var classicBlock = (uint)packet.ReadBits(12);
+                rawChangesMask[0] = (int)((classicBlock & 0x3Fu) | ((classicBlock >> 1) & ~0x3Fu));
+                hasClassicUnk0C = (classicBlock & (1u << 6)) != 0;
+            }
+            else
+                rawChangesMask[0] = (int)packet.ReadBits(11);
             var changesMask = new BitArray(rawChangesMask);
 
             if (changesMask[0])
@@ -763,6 +790,10 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
                 if (changesMask[5])
                 {
                     data.ConditionalItemAppearanceID = packet.ReadInt32("ConditionalItemAppearanceID", indexes);
+                }
+                if (hasClassicUnk0C)
+                {
+                    packet.ReadInt32("ClassicUnk0C", indexes);
                 }
                 if (changesMask[6])
                 {
@@ -943,21 +974,39 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             }
             data.StandState = packet.ReadByte("StandState", indexes);
             data.PetTalentPoints = packet.ReadByte("PetTalentPoints", indexes);
-            data.VisFlags = packet.ReadByte("VisFlags", indexes);
-            data.AnimTier = packet.ReadByte("AnimTier", indexes);
+            if (ClassicMask.IsForever)
+            {
+                // Classic 1.60 writes AnimTier before VisFlags and has a fifth byte field here.
+                data.AnimTier = packet.ReadByte("AnimTier", indexes);
+                data.VisFlags = packet.ReadByte("VisFlags", indexes);
+                packet.ReadSByte("ClassicUnk5thByte", indexes);
+            }
+            else
+            {
+                data.VisFlags = packet.ReadByte("VisFlags", indexes);
+                data.AnimTier = packet.ReadByte("AnimTier", indexes);
+            }
             data.PetNumber = packet.ReadUInt32("PetNumber", indexes);
             data.PetNameTimestamp = packet.ReadUInt32("PetNameTimestamp", indexes);
             data.PetExperience = packet.ReadUInt32("PetExperience", indexes);
             data.PetNextLevelExperience = packet.ReadUInt32("PetNextLevelExperience", indexes);
             data.ModCastingSpeed = packet.ReadSingle("ModCastingSpeed", indexes);
             data.ModCastingSpeedNeg = packet.ReadSingle("ModCastingSpeedNeg", indexes);
-            data.ModSpellHaste = packet.ReadSingle("ModSpellHaste", indexes);
+            // Classic 1.60 sends ModSpellHaste to the owner only (UpdateFields.cpp UnitData::WriteCreate).
+            if (!ClassicMask.IsForever || (flags & UpdateFieldFlag.Owner) != UpdateFieldFlag.None)
+                data.ModSpellHaste = packet.ReadSingle("ModSpellHaste", indexes);
             data.ModHaste = packet.ReadSingle("ModHaste", indexes);
             data.ModRangedHaste = packet.ReadSingle("ModRangedHaste", indexes);
             data.ModHasteRegen = packet.ReadSingle("ModHasteRegen", indexes);
             data.ModTimeRate = packet.ReadSingle("ModTimeRate", indexes);
             data.CreatedBySpell = packet.ReadInt32("CreatedBySpell", indexes);
             data.EmoteState = packet.ReadInt32("EmoteState", indexes);
+            if (ClassicMask.IsForever)
+            {
+                // Classic 1.60: hunter pet training points used / total (UnitData +0x1E0, +0x1E2).
+                packet.ReadInt16("ClassicTrainingPointsUsed", indexes);
+                packet.ReadInt16("ClassicTrainingPointsTotal", indexes);
+            }
             if ((flags & UpdateFieldFlag.Owner) != UpdateFieldFlag.None)
             {
                 for (var i = 0; i < 5; ++i)
@@ -1004,10 +1053,16 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
                 data.RangedAttackPowerModNeg = packet.ReadInt32("RangedAttackPowerModNeg", indexes);
                 data.RangedAttackPowerMultiplier = packet.ReadSingle("RangedAttackPowerMultiplier", indexes);
                 data.RangedAttackPowerModSupport = packet.ReadInt32("RangedAttackPowerModSupport", indexes);
+                // Classic 1.60.1.70009: the AttackPower block has 22 fields, not 20
+                // (UpdateFields.cpp UnitData::WriteCreate).
+                if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+                    packet.ReadInt32("ClassicUnkAttackPower", indexes);
                 data.MainHandWeaponAttackPower = packet.ReadInt32("MainHandWeaponAttackPower", indexes);
                 data.OffHandWeaponAttackPower = packet.ReadInt32("OffHandWeaponAttackPower", indexes);
                 data.RangedWeaponAttackPower = packet.ReadInt32("RangedWeaponAttackPower", indexes);
                 data.SetAttackSpeedAura = packet.ReadInt32("SetAttackSpeedAura", indexes);
+                if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+                    packet.ReadInt32("ClassicUnkSetAttackSpeed", indexes);
                 data.Lifesteal = packet.ReadSingle("Lifesteal", indexes);
                 data.MinRangedDamage = packet.ReadSingle("MinRangedDamage", indexes);
                 data.MaxRangedDamage = packet.ReadSingle("MaxRangedDamage", indexes);
@@ -1029,6 +1084,14 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             data.LookAtControllerID = packet.ReadInt32("LookAtControllerID", indexes);
             data.PerksVendorItemID = packet.ReadInt32("PerksVendorItemID", indexes);
             data.TaxiNodesID = packet.ReadInt32("TaxiNodesID", indexes);
+            // Classic 1.60.1.70425: three extra owner-only int32 before GuildGUID
+            // (client UnitData +0x280/+0x284/+0x288; GuildGUID moved to +0x290).
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build) && (flags & UpdateFieldFlag.Owner) != UpdateFieldFlag.None)
+            {
+                packet.ReadInt32("ClassicUnk280", indexes);
+                packet.ReadInt32("ClassicUnk284", indexes);
+                packet.ReadInt32("ClassicUnk288", indexes);
+            }
             data.GuildGUID = packet.ReadPackedGuid128("GuildGUID", indexes);
             data.PassiveSpells.Resize(packet.ReadUInt32());
             data.WorldEffects.Resize(packet.ReadUInt32());
@@ -1039,7 +1102,24 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             data.MaxHealthModifierFlatNeg = packet.ReadInt32("MaxHealthModifierFlatNeg", indexes);
             data.MaxHealthModifierFlatPos = packet.ReadInt32("MaxHealthModifierFlatPos", indexes);
             data.SilencedSchoolMask = packet.ReadUInt32("SilencedSchoolMask", indexes);
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                if ((flags & UpdateFieldFlag.Owner) != UpdateFieldFlag.None)
+                {
+                    // Classic 1.60.1.70009: owner-only float at client UnitData +0x350, then
+                    // (70291+) an owner-only list (uint32 count, count x (int32,int32)).
+                    packet.ReadSingle("ClassicUnk350", indexes);
+                    packet.ReadUInt32("ClassicOwnerList70291Count", indexes);
+                }
+            }
             data.CurrentAreaID = packet.ReadUInt32("CurrentAreaID", indexes);
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build) && (flags & UpdateFieldFlag.Owner) != UpdateFieldFlag.None)
+            {
+                // Classic 1.60: owner-only combo target block (client UnitData +0x360..+0x374).
+                packet.ReadPackedGuid128("ClassicComboTarget", indexes);
+                packet.ReadInt32("ClassicUnk370", indexes);
+                packet.ReadSingle("ClassicUnk374", indexes);
+            }
             data.NameplateDistanceMod = packet.ReadSingle("NameplateDistanceMod", indexes);
             data.AutoAttackRangeMod = packet.ReadSingle("AutoAttackRangeMod", indexes);
             data.NameplateAttachToGUID = packet.ReadPackedGuid128("NameplateAttachToGUID", indexes);
@@ -1068,15 +1148,26 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
         public override IUnitData ReadUpdateUnitData(Packet packet, params object[] indexes)
         {
             var data = new UnitData();
-            packet.ResetBitReader();
-            var rawChangesMask = new int[8];
-            var rawMaskMask = new int[1];
-            rawMaskMask[0] = (int)packet.ReadBits(8);
-            var maskMask = new BitArray(rawMaskMask);
-            for (var i = 0; i < 8; ++i)
-                if (maskMask[i])
-                    rawChangesMask[i] = (int)packet.ReadBits(32);
-            var changesMask = new BitArray(rawChangesMask);
+            BitArray changesMask;
+            if (ClassicMask.IsForever)
+            {
+                // Forever renumbers the changes-mask bits (ClassicUnitDataBit) and writes
+                // one extra bit right after the blocks header (added by build 70291).
+                changesMask = ClassicMask.ReadUnitMask(packet);
+                packet.ReadBit("ClassicUnk70291");
+            }
+            else
+            {
+                packet.ResetBitReader();
+                var rawChangesMask = new int[8];
+                var rawMaskMask = new int[1];
+                rawMaskMask[0] = (int)packet.ReadBits(8);
+                var maskMask = new BitArray(rawMaskMask);
+                for (var i = 0; i < 8; ++i)
+                    if (maskMask[i])
+                        rawChangesMask[i] = (int)packet.ReadBits(32);
+                changesMask = new BitArray(rawChangesMask);
+            }
 
             var hasAssistActionData = false;
             if (changesMask[0])
@@ -1397,13 +1488,29 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
                 {
                     data.PetTalentPoints = packet.ReadByte("PetTalentPoints", indexes);
                 }
-                if (changesMask[70])
+                if (ClassicMask.IsForever)
                 {
-                    data.VisFlags = packet.ReadByte("VisFlags", indexes);
+                    // Classic 1.60 numbers AnimTier as client bit 70 and VisFlags as 71, and
+                    // UnitData::WriteUpdate emits them in that order.
+                    if (changesMask[71])
+                    {
+                        data.AnimTier = packet.ReadByte("AnimTier", indexes);
+                    }
+                    if (changesMask[70])
+                    {
+                        data.VisFlags = packet.ReadByte("VisFlags", indexes);
+                    }
                 }
-                if (changesMask[71])
+                else
                 {
-                    data.AnimTier = packet.ReadByte("AnimTier", indexes);
+                    if (changesMask[70])
+                    {
+                        data.VisFlags = packet.ReadByte("VisFlags", indexes);
+                    }
+                    if (changesMask[71])
+                    {
+                        data.AnimTier = packet.ReadByte("AnimTier", indexes);
+                    }
                 }
                 if (changesMask[72])
                 {
@@ -1456,6 +1563,15 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
                 if (changesMask[84])
                 {
                     data.EmoteState = packet.ReadInt32("EmoteState", indexes);
+                }
+                if (ClassicMask.IsForever)
+                {
+                    // Classic pet training points are parked on retail bits 231/232 but written
+                    // right after EmoteState (ClassicUnitDataBit 86/87).
+                    if (changesMask[231])
+                        packet.ReadInt16("ClassicTrainingPointsUsed", indexes);
+                    if (changesMask[232])
+                        packet.ReadInt16("ClassicTrainingPointsTotal", indexes);
                 }
                 if (changesMask[85])
                 {
@@ -1655,6 +1771,11 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
                 {
                     data.CurrentAreaID = packet.ReadUInt32("CurrentAreaID", indexes);
                 }
+                if (ClassicMask.IsForever && changesMask[230])
+                {
+                    // ClassicComboTarget: the guid after CurrentAreaID (ClassicUnitDataBit 141).
+                    packet.ReadPackedGuid128("ClassicComboTarget", indexes);
+                }
                 if (changesMask[135])
                 {
                     data.NameplateDistanceMod = packet.ReadSingle("NameplateDistanceMod", indexes);
@@ -1668,10 +1789,15 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
                     data.NameplateAttachToGUID = packet.ReadPackedGuid128("NameplateAttachToGUID", indexes);
                 }
             }
+            // Classic group 128 doubles as the AssistActionData presence bit and is written
+            // before the block is flushed (UnitData::WriteUpdate).
+            if (ClassicMask.IsForever && changesMask[128])
+                hasAssistActionData = packet.ReadBit("HasAssistActionData", indexes);
             packet.ResetBitReader();
             if (changesMask[128])
             {
-                hasAssistActionData = packet.ReadBit("HasAssistActionData", indexes);
+                if (!ClassicMask.IsForever)
+                    hasAssistActionData = packet.ReadBit("HasAssistActionData", indexes);
                 if (changesMask[138])
                 {
                     if (hasAssistActionData)
@@ -2140,6 +2266,16 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             data.GuildRankID = packet.ReadUInt32("GuildRankID", indexes);
             data.GuildDeleteDate = packet.ReadUInt32("GuildDeleteDate", indexes);
             data.GuildLevel = packet.ReadInt32("GuildLevel", indexes);
+            // Classic 1.60.1.70009: 17-byte struct (4x uint32 + int8) right after GuildLevel
+            // (client PlayerData +0x5C; first uint32 = super district / ruleset).
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                packet.ReadUInt32("ClassicSuperDistrictID", indexes);
+                packet.ReadUInt32("ClassicUnk60", indexes);
+                packet.ReadUInt32("ClassicUnk64", indexes);
+                packet.ReadUInt32("ClassicUnk68", indexes);
+                packet.ReadByte("ClassicUnk6C", indexes);
+            }
             data.Customizations.Resize(packet.ReadUInt32());
             data.RandomCustomizations.Resize(packet.ReadUInt32());
             for (var i = 0; i < 2; ++i)
@@ -2215,6 +2351,15 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             }
             data.PersonalTabard = ReadCreateCustomTabardInfo(packet, indexes, "PersonalTabard");
             data.NpcAsPlayerInfo = ReadCreateNPCAsPlayerInfo(packet, indexes, "NpcAsPlayerInfo");
+            // Classic 1.60.1.70009: second copy of the same 17-byte struct (PlayerData +0x458).
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                packet.ReadUInt32("ClassicSuperDistrictID2", indexes);
+                packet.ReadUInt32("ClassicUnk45C", indexes);
+                packet.ReadUInt32("ClassicUnk460", indexes);
+                packet.ReadUInt32("ClassicUnk464", indexes);
+                packet.ReadByte("ClassicUnk468", indexes);
+            }
             for (var i = 0; i < data.Customizations.Count; ++i)
             {
                 data.Customizations[i] = ReadCreateChrCustomizationChoice(packet, indexes, "Customizations", i);
@@ -2244,6 +2389,12 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             }
             packet.ResetBitReader();
             data.Name = new string('*', (int)packet.ReadBits(6));
+            var surnameLength = 0;
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                // Classic 1.60.1.70009: character surname length (9 bits) right after the name length.
+                surnameLength = (int)packet.ReadBits(9);
+            }
             if ((flags & UpdateFieldFlag.PartyMember) != UpdateFieldFlag.None)
             {
                 data.HasQuestSession = packet.ReadBit("HasQuestSession", indexes);
@@ -2251,6 +2402,11 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             data.HasLevelLink = packet.ReadBit("HasLevelLink", indexes);
             hasDeclinedNames = packet.ReadBit("HasDeclinedNames", indexes);
             data.Name = packet.ReadWoWString("Name", data.Name.Length, indexes);
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                if (surnameLength > 0)
+                    packet.ReadWoWString("Surname", surnameLength, indexes);
+            }
             if (hasDeclinedNames)
             {
                 data.DeclinedNames = ReadCreateDeclinedNames(packet, indexes, "DeclinedNames");
@@ -2261,17 +2417,27 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
         public override IPlayerData ReadUpdatePlayerData(Packet packet, params object[] indexes)
         {
             var data = new PlayerData();
-            packet.ResetBitReader();
-            var rawChangesMask = new int[11];
-            var rawMaskMask = new int[1];
-            rawMaskMask[0] = (int)packet.ReadBits(11);
-            var maskMask = new BitArray(rawMaskMask);
-            for (var i = 0; i < 11; ++i)
-                if (maskMask[i])
-                    rawChangesMask[i] = (int)packet.ReadBits(32);
-            var changesMask = new BitArray(rawChangesMask);
+            BitArray changesMask;
+            if (ClassicMask.IsForever)
+            {
+                changesMask = ClassicMask.ReadPlayerMask(packet);
+            }
+            else
+            {
+                packet.ResetBitReader();
+                var rawChangesMask = new int[11];
+                var rawMaskMask = new int[1];
+                rawMaskMask[0] = (int)packet.ReadBits(11);
+                var maskMask = new BitArray(rawMaskMask);
+                for (var i = 0; i < 11; ++i)
+                    if (maskMask[i])
+                        rawChangesMask[i] = (int)packet.ReadBits(32);
+                changesMask = new BitArray(rawChangesMask);
+            }
 
             var noPartyMemberChangesMask = packet.ReadBit();
+            if (Environment.GetEnvironmentVariable("WPP_TRACE_PD") == "1")
+                Console.Error.WriteLine($"PDMASK len={packet.Length} posAfterMaskAndBit={packet.Position}");
             var hasDeclinedNames = false;
             if (changesMask[0])
             {
@@ -2561,15 +2727,27 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
                 {
                     data.NpcAsPlayerInfo = ReadUpdateNPCAsPlayerInfo(packet, indexes, "NpcAsPlayerInfo");
                 }
+                if (ClassicMask.IsForever && changesMask[36])
+                {
+                    // Classic writes the name length here, at the end of the block 0 section
+                    // (PlayerData::WriteUpdate), not inside block 32.
+                    data.Name = new string('*', (int)packet.ReadBits(6));
+                }
+            }
+            if (ClassicMask.IsForever && changesMask[32])
+            {
+                // Classic group 32 doubles as the DeclinedNames presence bit.
+                hasDeclinedNames = packet.ReadBit("HasDeclinedNames", indexes);
             }
             packet.ResetBitReader();
             if (changesMask[32])
             {
-                if (changesMask[36])
+                if (!ClassicMask.IsForever && changesMask[36])
                 {
                     data.Name = new string('*', (int)packet.ReadBits(6));
                 }
-                hasDeclinedNames = packet.ReadBit("HasDeclinedNames", indexes);
+                if (!ClassicMask.IsForever)
+                    hasDeclinedNames = packet.ReadBit("HasDeclinedNames", indexes);
                 if (changesMask[36])
                 {
                     data.Name = packet.ReadWoWString("Name", data.Name.Length, indexes);
@@ -4582,7 +4760,8 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             var hasPetStable = false;
             var hasWalkInData = false;
             var hasChallengeModeData = false;
-            for (var i = 0; i < 105; ++i)
+            var invSlotCount = ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build) ? 145 : 105;
+            for (var i = 0; i < invSlotCount; ++i)
             {
                 data.InvSlots[i] = packet.ReadPackedGuid128("InvSlots", indexes, i);
             }
@@ -4655,6 +4834,8 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             data.LifetimeMaxRank = packet.ReadByte("LifetimeMaxRank", indexes);
             data.NumRespecs = packet.ReadByte("NumRespecs", indexes);
             data.PvpMedals = packet.ReadUInt32("PvpMedals", indexes);
+            if (ClassicMask.IsForever)
+                packet.ReadUInt32("ClassicUnk14F8", indexes); // Classic 1.60.1.70009 unknown uint32 (client ActivePlayerData +0x14F8)
             for (var i = 0; i < 12; ++i)
             {
                 data.BuybackPrice[i] = packet.ReadUInt32("BuybackPrice", indexes, i);
@@ -4662,6 +4843,8 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             }
             data.TodayHonorableKills = packet.ReadUInt16("TodayHonorableKills", indexes);
             data.YesterdayHonorableKills = packet.ReadUInt16("YesterdayHonorableKills", indexes);
+            if (ClassicMask.IsForever)
+                packet.ReadSingle("ClassicUnk1500", indexes); // Classic 1.60.1.70009 unknown float (client +0x1500)
             data.LifetimeHonorableKills = packet.ReadUInt32("LifetimeHonorableKills", indexes);
             data.WatchedFactionIndex = packet.ReadInt32("WatchedFactionIndex", indexes);
             for (var i = 0; i < 32; ++i)
@@ -4677,13 +4860,23 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             {
                 data.NoReagentCostMask[i] = packet.ReadUInt32("NoReagentCostMask", indexes, i);
             }
-            data.PetSpellPower = packet.ReadInt32("PetSpellPower", indexes);
+            // Classic 1.60.1.70009 has no PetSpellPower (the client reads NoReagentCostMask[4]
+            // straight into ProfessionSkillLine[2]).
+            if (!ClassicMask.IsForever)
+                data.PetSpellPower = packet.ReadInt32("PetSpellPower", indexes);
             for (var i = 0; i < 2; ++i)
             {
                 data.ProfessionSkillLine[i] = packet.ReadInt32("ProfessionSkillLine", indexes, i);
             }
             data.UiHitModifier = packet.ReadSingle("UiHitModifier", indexes);
             data.UiSpellHitModifier = packet.ReadSingle("UiSpellHitModifier", indexes);
+            if (ClassicMask.IsForever)
+            {
+                // Classic 1.60.1.70009: an extra float before HomeRealmTimeOffset (client +0x1560),
+                // and 70425 adds a fourth one (+0x1564).
+                packet.ReadSingle("ClassicUnk1560", indexes);
+                packet.ReadSingle("ClassicUnk1564", indexes);
+            }
             data.HomeRealmTimeOffset = packet.ReadInt32("HomeRealmTimeOffset", indexes);
             data.ModPetHaste = packet.ReadSingle("ModPetHaste", indexes);
             data.JailersTowerLevelMax = packet.ReadSByte("JailersTowerLevelMax", indexes);
@@ -4774,6 +4967,8 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
                     return value;
                 });
             data.ActiveCombatTraitConfigID = packet.ReadUInt32("ActiveCombatTraitConfigID", indexes);
+            if (ClassicMask.IsForever)
+                packet.ReadByte("ClassicUnkAfterActiveTraitConfig", indexes); // Classic 1.60.1.70009 unknown uint8
             data.CraftingOrders.Resize(packet.ReadUInt32());
             data.PersonalCraftingOrderCounts.Resize(packet.ReadUInt32());
             data.NpcCraftingOrders.Resize(packet.ReadUInt32());
@@ -5018,15 +5213,25 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
         public override IActivePlayerData ReadUpdateActivePlayerData(Packet packet, params object[] indexes)
         {
             var data = new ActivePlayerData();
-            packet.ResetBitReader();
-            var rawChangesMask = new int[13];
-            var rawMaskMask = new int[1];
-            rawMaskMask[0] = (int)packet.ReadBits(13);
-            var maskMask = new BitArray(rawMaskMask);
-            for (var i = 0; i < 13; ++i)
-                if (maskMask[i])
-                    rawChangesMask[i] = (int)packet.ReadBits(32);
-            var changesMask = new BitArray(rawChangesMask);
+            BitArray changesMask;
+            if (ClassicMask.IsForever)
+            {
+                // Forever writes 14 blocks here (HasChangesMask<402> rounded to 448 bits),
+                // one more than the retail 12.1.5 layout.
+                changesMask = ClassicMask.ReadActivePlayerMask(packet);
+            }
+            else
+            {
+                packet.ResetBitReader();
+                var rawChangesMask = new int[13];
+                var rawMaskMask = new int[1];
+                rawMaskMask[0] = (int)packet.ReadBits(13);
+                var maskMask = new BitArray(rawMaskMask);
+                for (var i = 0; i < 13; ++i)
+                    if (maskMask[i])
+                        rawChangesMask[i] = (int)packet.ReadBits(32);
+                changesMask = new BitArray(rawChangesMask);
+            }
 
             var hasQuestSession = false;
             var hasPetStable = false;
@@ -5716,12 +5921,16 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             {
                 if (changesMask[48])
                 {
-                    data.CharacterBankTabSettings.ReadUpdateMask(packet, 3);
+                    // Classic 1.60 gives the character tab count 4 bits (9 tabs) and flushes
+                    // afterwards (UpdateFields.cpp ActivePlayerData::WriteUpdate).
+                    data.CharacterBankTabSettings.ReadUpdateMask(packet, ClassicMask.IsForever ? 4 : 3);
                 }
                 if (changesMask[49])
                 {
                     data.AccountBankTabSettings.ReadUpdateMask(packet, 3);
                 }
+                if (ClassicMask.IsForever && (changesMask[48] || changesMask[49]))
+                    packet.ResetBitReader();
                 if (changesMask[48])
                 {
                     for (var i = 0; i < data.CharacterBankTabSettings.Count; ++i)
@@ -5980,8 +6189,10 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
                 {
                     data.TransmogCostMinScalingLevel = packet.ReadByte("TransmogCostMinScalingLevel", indexes);
                 }
-                if (changesMask[116])
+                if (changesMask[116] && !ClassicMask.IsForever)
                 {
+                    // Classic 1.60 has no PetSpellPower (ClassicActivePlayerDataBit maps it to
+                    // an invalid bit), so the field is never written.
                     data.PetSpellPower = packet.ReadInt32("PetSpellPower", indexes);
                 }
                 if (changesMask[117])
@@ -6204,6 +6415,15 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
                 hasPetStable = packet.ReadBit("HasPetStable", indexes);
                 hasWalkInData = packet.ReadBit("HasWalkInData", indexes);
                 hasChallengeModeData = packet.ReadBit("HasChallengeModeData", indexes);
+            }
+            // Classic group 166 holds an extra optional presence bit in 70425+ and the group
+            // bits are flushed before the optional payloads (ActivePlayerData::WriteUpdate).
+            if (ClassicMask.IsForever && changesMask[166])
+                packet.ReadBit("ClassicOptional169HasValue", indexes);
+            if (ClassicMask.IsForever && (changesMask[134] || changesMask[166]))
+                packet.ResetBitReader();
+            if (changesMask[134])
+            {
                 if (changesMask[139])
                 {
                     if (hasQuestSession)
@@ -6398,6 +6618,12 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             data.FlagsB = packet.ReadUInt32("FlagsB", indexes);
             data.ParentRotation = packet.ReadQuaternion("ParentRotation", indexes);
             data.FactionTemplate = packet.ReadInt32("FactionTemplate", indexes);
+            if (ClassicMask.IsForever)
+            {
+                // Classic 1.60 int32 at +0x74 (level of the player who created the object),
+                // written between FactionTemplate and State by GameObjectData::WriteCreate.
+                packet.ReadInt32("ClassicLevel", indexes);
+            }
             data.State = packet.ReadSByte("State", indexes);
             data.TypeID = packet.ReadSByte("TypeID", indexes);
             data.PercentHealth = packet.ReadByte("PercentHealth", indexes);
@@ -6430,10 +6656,33 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
         public override IGameObjectData ReadUpdateGameObjectData(Packet packet, params object[] indexes)
         {
             var data = new GameObjectData();
-            packet.ResetBitReader();
-            var rawChangesMask = new int[1];
-            rawChangesMask[0] = (int)packet.ReadBits(27);
-            var changesMask = new BitArray(rawChangesMask);
+            BitArray changesMask;
+            if (ClassicMask.IsForever)
+            {
+                // Classic 1.60: the client's GameObjectData has one extra int32 at +0x74
+                // between FactionTemplate and State (the server fills it with Level) and its
+                // update reader takes 28 mask bits: bit 16 = that field, retail bits 16..26
+                // move up by one, AssistActionData lands on bit 27.
+                packet.ResetBitReader();
+                var classicBits = packet.ReadBits(28);
+                var retail = new bool[32];
+                for (var b = 0; b <= 15; ++b)
+                    retail[b] = (classicBits & (1u << b)) != 0;
+                for (var b = 16; b <= 26; ++b)
+                    retail[b] = (classicBits & (1u << (b + 1))) != 0;
+                if ((classicBits & (1u << 16)) != 0)
+                    retail[21] = true;
+                changesMask = new BitArray(retail);
+            }
+            else
+            {
+                packet.ResetBitReader();
+                var rawChangesMask = new int[1];
+                rawChangesMask[0] = (int)packet.ReadBits(27);
+                changesMask = new BitArray(rawChangesMask);
+            }
+            if (Environment.GetEnvironmentVariable("WPP_DUMP_UF") == "1")
+                Console.Error.WriteLine($"GOMASK len={packet.Length} posAfterMask={packet.Position}");
 
             var hasAssistActionData = false;
             if (changesMask[0])
@@ -6530,6 +6779,12 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
                 {
                     data.FactionTemplate = packet.ReadInt32("FactionTemplate", indexes);
                 }
+                if (ClassicMask.IsForever && changesMask[21])
+                {
+                    // Classic field at +0x74, written before State; Level is then repeated
+                    // in its retail slot after CustomParam (UpdateFields.cpp GameObjectData::WriteUpdate).
+                    packet.ReadInt32("ClassicLevel", indexes);
+                }
                 if (changesMask[16])
                 {
                     data.State = packet.ReadSByte("State", indexes);
@@ -6583,6 +6838,8 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
                     }
                 }
             }
+            if (Environment.GetEnvironmentVariable("WPP_DUMP_UF") == "1")
+                Console.Error.WriteLine($"GOEND len={packet.Length} posEnd={packet.Position}");
             return data;
         }
 

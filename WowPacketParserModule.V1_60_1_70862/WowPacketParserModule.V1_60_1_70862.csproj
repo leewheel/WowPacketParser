@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <Import Project="../default.props" />
+
+    <PropertyGroup>
+        <!-- 加载器按 WowPacketParserModule.{VersionDefiningBuild}.dll 规则查找模块，
+             程序集名必须与 ClientVersionBuild.V1_60_1_70862 一致，
+             这样解析 70862 抓包时控制台会明确显示本模块。 -->
+        <AssemblyName>WowPacketParserModule.V1_60_1_70862</AssemblyName>
+        <OutputPath>../WowPacketParser/bin/$(Configuration)/Parsers/</OutputPath>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- 70862 与 70790 的 opcode / 包结构完全一致（逐 opcode 载荷指纹对照实测），
+             因此 fallback 到 70790 模块，直接复用正式版那批短包 handler；
+             本模块只承载 70862 独有的新增 handler。 -->
+        <ProjectReference Include="..\WowPacketParserModule.V1_60_1_70790\WowPacketParserModule.V1_60_1_70790.csproj" />
+    </ItemGroup>
+</Project>

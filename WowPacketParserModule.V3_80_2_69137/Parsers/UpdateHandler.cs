@@ -23,6 +23,16 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_MAP_OBJ_EVENTS)]
         public static void HandleMapObjEvents(Packet packet)
         {
+            // 国服 5.5.4.70579 / 3.80.2.70522：Int32 + 尾部数据
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadInt32("Count");
+                var cnRemaining = packet.Length - packet.Position;
+                if (cnRemaining >= 1)
+                    packet.ReadBytes("UnkTail", (int)cnRemaining);
+                return;
+            }
             packet.ReadInt32("UniqueID");
             packet.ReadInt32("DataSize");
 
@@ -502,6 +512,12 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
 
                 var removeForcesIDsCount = packet.ReadInt32();
                 movementUpdate.MoveIndex = packet.ReadInt32("MoveIndex", index);
+
+                // 国服 5.5.4.70579 / 3.80.2.70522 实测：MoveIndex 之后有 GravityModifier(float)，3.80.2.69137 无此字段。
+                // 漏读会导致速度段/力场段整体漂移 4 字节（70579 的 1446 个、70522 的 93 个 UPDATE_OBJECT 错误包的根源）。
+                if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                    ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+                    packet.ReadSingle("GravityModifier", index);
 
                 for (var i = 0; i < removeForcesIDsCount; i++)
                     packet.ReadPackedGuid128("RemoveForcesIDs", index, i);

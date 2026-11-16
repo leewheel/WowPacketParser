@@ -121,7 +121,9 @@ namespace WowPacketParser.Enums.Version
                 {
                     var group = buildMatch.Groups[1];
                     ClientVersionBuild handlerBuild;
-                    if (Enum.TryParse(group.Value, out handlerBuild))
+                    // fallback 链会依次加载多个模块，跨模块可能出现相同的 handlerBuild key —— 先注册者胜，
+                    // 与 Handler.LoadHandlers 的覆盖语义保持一致，避免 Add 抛 ArgumentException
+                    if (Enum.TryParse(group.Value, out handlerBuild) && !UpdateFieldsHandlers.ContainsKey(handlerBuild))
                         UpdateFieldsHandlers.Add(handlerBuild, (UpdateFieldsHandlerBase)Activator.CreateInstance(handlerType));
                 }
             }
@@ -129,7 +131,25 @@ namespace WowPacketParser.Enums.Version
 
         public static UpdateFieldsHandlerBase GetHandler()
         {
-            return UpdateFieldsHandlers.GetValueOrDefault(GetUpdateFieldDictionaryBuild(ClientVersion.Build));
+            var build = GetUpdateFieldDictionaryBuild(ClientVersion.Build);
+            var handler = UpdateFieldsHandlers.GetValueOrDefault(build);
+            if (handler != null)
+                return handler;
+
+            // Forever(1.60.1) 模块无自带 UpdateFieldsHandler：其字段布局随 12.x 演进，
+            // 按 build 数值就近选择已注册的最高 12.x handler（与 GetUpdateFieldDictionaryBuild
+            // 对真实 12.x build 的分组逻辑一致，例如 70425 → V12_1_5_70340）
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                var candidate = UpdateFieldsHandlers.Keys
+                    .Where(key => key >= ClientVersionBuild.V12_0_0_65390 && key <= ClientVersion.Build)
+                    .OrderByDescending(key => key)
+                    .FirstOrDefault();
+                if (candidate != ClientVersionBuild.Zero)
+                    return UpdateFieldsHandlers.GetValueOrDefault(candidate);
+            }
+
+            return null;
         }
 
         public static int GetUpdateField<T>(T field) where T: Enum
@@ -1573,11 +1593,13 @@ namespace WowPacketParser.Enums.Version
                 case ClientVersionBuild.V5_5_3_67158:
                 case ClientVersionBuild.V5_5_3_67509:
                 case ClientVersionBuild.V5_5_4_69155:
+                case ClientVersionBuild.V5_5_4_70579:
                 // 国服经典服 3.80.x — UpdateFields 结构与 V5_5_3_64802 一致：
                 // handler (UpdateFieldsHandler553) 与字段字典 (UpdateFields/V3_80_2_69137) 均注册在 V3_80_2_69137 下，
                 // 若映射到 V3_4_0_45166 会导致 GetHandler() 查不到 handler 返回 null → Create 阶段 NullReferenceException
                 case ClientVersionBuild.V3_8_0_69078:
                 case ClientVersionBuild.V3_80_2_69137:
+                case ClientVersionBuild.V3_80_2_70522:
                 {
                     return ClientVersionBuild.V3_80_2_69137;
                 }
@@ -1597,6 +1619,12 @@ namespace WowPacketParser.Enums.Version
                 case ClientVersionBuild.V1_60_1_70291:
                 case ClientVersionBuild.V1_60_1_70334:
                 case ClientVersionBuild.V1_60_1_70338:
+                case ClientVersionBuild.V1_60_1_70425:
+                case ClientVersionBuild.V1_60_1_70532:
+                case ClientVersionBuild.V1_60_1_70790:
+                case ClientVersionBuild.V1_60_1_70862:
+                case ClientVersionBuild.V1_60_1_70888:
+                case ClientVersionBuild.V1_60_1_70938:
                 {
                     return ClientVersionBuild.V1_60_1_69876;
                 }

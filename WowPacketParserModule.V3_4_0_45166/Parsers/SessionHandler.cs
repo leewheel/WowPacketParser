@@ -258,6 +258,16 @@ namespace WowPacketParserModule.V3_4_0_45166.Parsers
         [Parser(Opcode.CMSG_LOGOUT_CANCEL, ClientVersionBuild.V3_4_4_59817)]
         public static void HandleSessionZero(Packet packet)
         {
+            // Classic 1.60 LogoutComplete::Write emits OptionalInit(SwitchGameMode) + FlushBits (= 1 byte);
+            // the other opcodes sharing this handler are still empty on that branch.
+            if (!ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+                return;
+
+            var remaining = packet.Length - packet.Position;
+            if (remaining == 1)
+                packet.ReadBit("SwitchGameMode");
+            else if (remaining > 0)
+                packet.ReadBytes("UnknownData", (int)remaining);
         }
     }
 }

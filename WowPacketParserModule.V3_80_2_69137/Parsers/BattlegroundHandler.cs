@@ -495,6 +495,17 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_AREA_SPIRIT_HEALER_TIME)]
         public static void HandleAreaSpiritHealerTime(Packet packet)
         {
+            // 国服 5.5.4.70579 / 3.80.2.70522：短包（5 字节）无 GUID，直接是 UInt32 + 尾部字节
+            if ((ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                 ClientVersion.Build == ClientVersionBuild.V3_80_2_70522) && packet.Length <= 8)
+            {
+                if (packet.Length - packet.Position >= 4)
+                    packet.ReadUInt32("Unk1");
+                var shortRemaining = packet.Length - packet.Position;
+                if (shortRemaining >= 1)
+                    packet.ReadBytes("UnkTail", (int)shortRemaining);
+                return;
+            }
             // 国服 3.80.2：包可能不含 TimeLeft 字段
             packet.ReadPackedGuid128("HealerGuid");
             if (packet.Length - packet.Position >= 4)
@@ -591,7 +602,6 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
 
         [Parser(Opcode.SMSG_BATTLEFIELD_PORT_DENIED)]
         [Parser(Opcode.SMSG_BATTLEGROUND_INFO_THROTTLED)]
-        [Parser(Opcode.CMSG_BATTLEFIELD_LEAVE)]
         [Parser(Opcode.CMSG_PVP_LOG_DATA)]
         [Parser(Opcode.CMSG_REQUEST_PVP_REWARDS)]
         [Parser(Opcode.CMSG_REQUEST_SCHEDULED_PVP_INFO)]
@@ -601,6 +611,24 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_GET_PVP_OPTIONS_ENABLED)]
         public static void HandleBattlegroundZero(Packet packet)
         {
+        }
+
+        [Parser(Opcode.CMSG_BATTLEFIELD_LEAVE)]
+        public static void HandleBattlefieldLeave(Packet packet)
+        {
+            // 国服 5.5.4.70579 / 3.80.2.70522：GUID + UInt32 + UInt32 + Byte（19 字节）
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadPackedGuid128("GUID");
+                packet.ReadUInt32("Unk1");
+                packet.ReadUInt32("Unk2");
+                packet.ReadByte("Unk3");
+                var remaining = packet.Length - packet.Position;
+                if (remaining >= 1)
+                    packet.ReadBytes("UnkTail", (int)remaining);
+            }
+            // 69137：零长度包
         }
     }
 }

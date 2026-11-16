@@ -196,6 +196,11 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
                 packet.ReadPackedGuid128("InviteGUID", i);
                 packet.ReadByte("Level", i);
             }
+
+            // 国服 5.5.4.70579 / 3.80.2.70522：尾部多 1 字节
+            var remaining = packet.Length - packet.Position;
+            if (remaining >= 1)
+                packet.ReadBytes("UnkTail", (int)remaining);
         }
 
         [Parser(Opcode.SMSG_CALENDAR_INVITE_ADDED)]

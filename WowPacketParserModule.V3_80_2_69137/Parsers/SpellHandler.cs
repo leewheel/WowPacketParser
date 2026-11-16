@@ -589,6 +589,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         {
             packet.ReadInt32("SpellVisualKitID");
             packet.ReadInt32("Delay");
+            // 国服 5.5.4.70579 / 3.80.2.70522：尾部多 4 字节
+            var remaining = packet.Length - packet.Position;
+            if (remaining >= 1)
+                packet.ReadBytes("UnkTail", (int)remaining);
         }
 
         [Parser(Opcode.SMSG_LEARN_TALENT_FAILED)]
@@ -624,6 +628,17 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_UPDATE_CLASSIC_TALENT_DATA)]
         public static void ReadUpdateTalentDataClassic(Packet packet)
         {
+            // 国服 5.5.4.70579：21 字节实测结构与标准不一致（各计数字段为随机垃圾值），
+            // 读取头字段后整体按未知数据读取
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadUInt32("UnspentTalentPoints", "Info");
+                var remaining = packet.Length - packet.Position;
+                if (remaining >= 1)
+                    packet.ReadBytes("UnkData", (int)remaining);
+                return;
+            }
             ReadTalentInfoUpdateClassic(packet, "Info");
         }
 
@@ -677,6 +692,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         public static void HandleDismount(Packet packet)
         {
             packet.ReadPackedGuid128("Guid");
+            // 国服 5.5.4.70579 / 3.80.2.70522：尾部多 4 字节（全零）
+            var remaining = packet.Length - packet.Position;
+            if (remaining >= 1)
+                packet.ReadBytes("UnkTail", (int)remaining);
         }
 
         [Parser(Opcode.SMSG_ADD_RUNE_POWER)]
@@ -747,6 +766,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         {
             packet.ReadInt32("Category");
             packet.ReadSingle("ModChange");
+            // 国服 5.5.4.70579 / 3.80.2.70522：仅 Category + ModChange（8 字节）
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+                return;
             packet.ReadSingle("ModRate");
             packet.ReadBit("Snapshot");
         }
@@ -1055,7 +1078,6 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
                         Comments = StoreGetters.GetName(StoreNameType.Unit, (int)petGuid.GetEntry(), false) + " - " + operationName
                     });
             }
-
             var actionsCount = packet.ReadInt32("ActionsCount");
             var cooldownsCount = packet.ReadUInt32("CooldownsCount");
             var spellHistoryCount = packet.ReadUInt32("SpellHistoryCount");
@@ -1580,6 +1602,13 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_UPDATE_MISSILE_TRAJECTORY)]
         public static void HandleUpdateMissileTrajectory(Packet packet)
         {
+            // 国服 5.5.4.70579 / 3.80.2.70522：仅 4 字节
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadUInt32("Unk");
+                return;
+            }
             packet.ReadPackedGuid128("Guid");
             packet.ReadPackedGuid128("CastID");
             packet.ReadUInt32("MoveMsgID");
@@ -1595,7 +1624,6 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
                 Substructures.MovementHandler.ReadMovementStats(packet, "Status");
         }
 
-        [Parser(Opcode.SMSG_SUMMON_CANCEL)]
         [Parser(Opcode.SMSG_ON_CANCEL_EXPECTED_RIDE_VEHICLE_AURA)]
         [Parser(Opcode.SMSG_PET_CLEAR_SPELLS)]
         [Parser(Opcode.CMSG_CANCEL_QUEUED_SPELL)]
@@ -1604,6 +1632,20 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_CANCEL_AUTO_REPEAT_SPELL)]
         public static void HandleSpellEmpty(Packet packet)
         {
+        }
+
+        [Parser(Opcode.SMSG_SUMMON_CANCEL)]
+        public static void HandleSummonCancel(Packet packet)
+        {
+            // 国服 5.5.4.70579 / 3.80.2.70522：UInt32 + UInt32 + Byte（9 字节）
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
+                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadUInt32("Unk1");
+                packet.ReadUInt32("Unk2");
+                packet.ReadByte("Unk3");
+            }
+            // 69137：零长度包
         }
     }
 }
