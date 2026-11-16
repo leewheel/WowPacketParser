@@ -9029,6 +9029,25 @@ namespace WowPacketParserModule.V12_0_0_65390.Parsers
 
         private static void HotfixBlobHandler(Packet packet, DB2Hash type, int entry, params object[] indexes)
         {
+            // 1.60.x（WoW Forever）会通过 hotfix 下发大量 DB2 增量行（Spell、SpellName、SpellEffect…）。
+            // 这些表在 1.60 里的字段布局与 10.x/11.x/12.x 完全不同，所以本 switch 不能给它们写死 case；
+            // 结构改由**各 1.60 模块**的 Hotfix/*Entry.cs 通过 [HotfixStructure] 注册到 HotfixStoreMgr
+            // （1.60 模块必须同时带 [HotfixSerializer]，否则 HotfixStoreMgr.LoadStores 直接 return）。
+            // 这里先问 store：有结构就按结构读，没有才退回 HotfixBlob。
+            // 对 10.x/11.x/12.x 抓包无影响 —— LoadStores 只对当前 build 的模块调用，它们不注册这些结构，
+            // GetStore 仍返回 null，照旧走 Blob。
+            IHotfixStore store = HotfixStoreMgr.GetStore(type);
+            if (store != null)
+            {
+                HotfixStoreMgr.AddRecord(type, entry, packet);
+                if (packet.Position != packet.Length)
+                {
+                    packet.WriteLine($"(Entry: {entry} TableHash: {type}) has incorrect structure", indexes);
+                    packet.AsHex();
+                }
+                return;
+            }
+
             packet.WriteLine($"(Entry: {entry} TableHash: {type}) has missing structure. HotfixBlob entry generated!", indexes);
             packet.AsHex();
             packet.ReadToEnd();

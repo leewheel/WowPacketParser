@@ -10278,6 +10278,27 @@ namespace WowPacketParserModule.V10_0_0_46181.Parsers
                             }
                             default:
                             {
+                                // 1.60.x（WoW Forever）的 hotfix 里会有大量 DB2 增量行（Spell、SpellName 等），
+                                // 这些表在 1.60 抓包里的字段布局与 10.x 完全不同，所以本 switch 不能给它们
+                                // 写死 case；对应结构由**各自 1.60 模块**的 Hotfix/*Entry.cs 通过
+                                // [HotfixStructure] 注册到 HotfixStoreMgr（1.60 模块现在带 [HotfixSerializer]，
+                                // 会被 HotfixStoreMgr.LoadStores 扫描）。
+                                //
+                                // 这里先问 store：有结构就按结构解析，没有才退回 HotfixBlob。
+                                // 对 10.x/11.x/12.x 抓包没有影响 —— LoadStores 只对当前 build 的模块调用，
+                                // 它们不会注册这些结构，GetStore 仍返回 null，照样走 Blob。
+                                IHotfixStore store = HotfixStoreMgr.GetStore(type);
+                                Console.WriteLine($"[HOTFIXDBG] type={type} entry={entry} store={(store != null)}");
+                                if (store != null)
+                                {                                    HotfixStoreMgr.AddRecord(type, entry, db2File);
+                                    if (db2File.Position != db2File.Length)
+                                    {
+                                        db2File.WriteLine($"(Entry: {entry} TableHash: {type}) has incorrect structure");
+                                        db2File.AsHex();
+                                    }
+                                    break;
+                                }
+
                                 db2File.WriteLine($"(Entry: {entry} TableHash: {type}) has missing structure. HotfixBlob entry generated!");
                                 db2File.AsHex();
                                 db2File.ReadToEnd();
