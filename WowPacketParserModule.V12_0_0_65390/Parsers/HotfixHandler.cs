@@ -9080,6 +9080,27 @@ namespace WowPacketParserModule.V12_0_0_65390.Parsers
                 {
                     packet.AddSniffData(StoreNameType.None, entry, type.ToString());
 
+                    //By leewheel 2026-11-17
+                    // 统一先问 HotfixStoreMgr：当前 build 的模块注册了这张表的结构，就按结构读，
+                    // 不再进下面的 switch。原因：这个 switch 里为 12.x 硬编码了一大批 case ，
+                    // 其中 case DB2Hash.SpellDuration 调的是只读 3 个字段的 SpellDurationHandler1200，
+                    // 而 1.60.1.70707 之后这条记录是 4 个 inline 字段（16 字节）—— 于是读到 12 字节、
+                    // 剩 4 字节，报 "has incorrect structure OR optional data"。
+                    // 之前只在 default 分支（HotfixBlobHandler）里查 store，有 case 的表根本到不了那里：
+                    // Spell 没有 case 所以能走 store，SpellDuration 有 case 就永远绕过去。
+                    // 其他版本抓包没有 store（LoadStores 只对当前 build 的模块调用），照旧走 switch，
+                    // 行为完全不变。
+                    if (HotfixStoreMgr.GetStore(type) is { } buildStore)
+                    {
+                        HotfixStoreMgr.AddRecord(type, entry, db2File);
+                        if (db2File.Position != db2File.Length)
+                            HandleHotfixOptionalData(packet, type, entry, db2File);
+
+                        db2File.ClosePacket(false);
+                        break;
+                    }
+                    //End By leewheel
+
                     switch (type)
                     {
                         case DB2Hash.Achievement:
