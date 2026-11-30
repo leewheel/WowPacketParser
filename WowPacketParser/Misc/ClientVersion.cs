@@ -726,6 +726,9 @@ namespace WowPacketParser.Misc
             new KeyValuePair<ClientVersionBuild, DateTime>(ClientVersionBuild.V12_1_5_70448, new DateTime(2026, 10, 17)),
             new KeyValuePair<ClientVersionBuild, DateTime>(ClientVersionBuild.V12_1_5_70529, new DateTime(2026, 10, 22)),
             new KeyValuePair<ClientVersionBuild, DateTime>(ClientVersionBuild.V12_1_5_70575, new DateTime(2026, 10, 23)),
+            new KeyValuePair<ClientVersionBuild, DateTime>(ClientVersionBuild.V12_1_5_70688, new DateTime(2026, 10, 31)),
+            new KeyValuePair<ClientVersionBuild, DateTime>(ClientVersionBuild.V12_1_5_70783, new DateTime(2026, 11, 04)),
+            new KeyValuePair<ClientVersionBuild, DateTime>(ClientVersionBuild.V12_1_5_70961, new DateTime(2026, 11, 18)),
 
             // no classic info, pkt contain build in header
         };
@@ -1441,6 +1444,9 @@ namespace WowPacketParser.Misc
                 case ClientVersionBuild.V12_1_5_70448:
                 case ClientVersionBuild.V12_1_5_70529:
                 case ClientVersionBuild.V12_1_5_70575:
+                case ClientVersionBuild.V12_1_5_70688:
+                case ClientVersionBuild.V12_1_5_70783:
+                case ClientVersionBuild.V12_1_5_70961:
                     return ClientVersionBuild.V12_0_0_65390;
                 //Classic
                 case ClientVersionBuild.V1_13_2_31446:
@@ -1830,6 +1836,8 @@ namespace WowPacketParser.Misc
                 case ClientVersionBuild.V2_5_6_69110:
                 case ClientVersionBuild.V2_5_6_69546:
                 case ClientVersionBuild.V2_5_6_69795:
+                case ClientVersionBuild.V2_5_6_70006:
+                case ClientVersionBuild.V2_5_6_70577:
                     return ClientVersionBuild.V5_5_0_61735;
                 case ClientVersionBuild.V1_60_1_69876:
                 case ClientVersionBuild.V1_60_1_69893:
@@ -2460,6 +2468,8 @@ namespace WowPacketParser.Misc
                 case ClientVersionBuild.V2_5_6_69110:
                 case ClientVersionBuild.V2_5_6_69546:
                 case ClientVersionBuild.V2_5_6_69795:
+                case ClientVersionBuild.V2_5_6_70006:
+                case ClientVersionBuild.V2_5_6_70577:
                     return true;
                 default:
                     return false;
