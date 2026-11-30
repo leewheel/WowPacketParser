@@ -459,6 +459,20 @@ namespace WowPacketParserModule.V8_0_1_27101.Parsers
         [Parser(Opcode.SMSG_ADD_LOSS_OF_CONTROL)]
         public static void HandleAddLossOfControl(Packet packet)
         {
+            // Classic 1.60（Forever）：实测 21 字节 = Victim(guid) + SpellID(u32) + Duration(u32)
+            // + DurationRemaining(u16) + Mechanic(u8) + Type(u8)，没有 Caster/LockoutSchoolMask。
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                packet.ReadPackedGuid128("Victim");
+                packet.ReadInt32<SpellId>("SpellID");
+                packet.ReadUInt32("Duration");
+                packet.ReadUInt16("DurationRemaining");
+                packet.ReadByte("Mechanic");
+                packet.ReadByte("Type");
+                packet.ReadByte("Unk");
+                return;
+            }
+
             packet.ReadPackedGuid128("Victim");
             packet.ReadInt32<SpellId>("SpellID");
             packet.ReadPackedGuid128("Caster");

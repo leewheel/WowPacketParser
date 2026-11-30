@@ -296,6 +296,16 @@ namespace WowPacketParserModule.V6_0_2_19033.Parsers
             packet.ReadPackedGuid128("Auctioneer");
             packet.ReadInt32("AuctionItemID");
             packet.ReadInt64("BidAmount");
+
+            // 服务端 AuctionPlaceBid::Read 到此为止（+ OptionalInit(TaintedBy) 1 位），
+            // 1.60 客户端实测还会多带 1 字节（26 字节的包 = 12 guid + 4 + 8 + 2）。
+            // 语义未知，按原始字节保留。
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                var left = (int)(packet.Length - packet.Position);
+                if (left > 0)
+                    packet.ReadBytes("TrailingData", left);
+            }
         }
 
         [Parser(Opcode.CMSG_AUCTION_LIST_PENDING_SALES)]

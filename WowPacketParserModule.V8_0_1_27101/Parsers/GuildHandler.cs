@@ -1,4 +1,4 @@
-using WowPacketParser.Enums;
+﻿using WowPacketParser.Enums;
 using WowPacketParser.Misc;
 using WowPacketParser.Parsing;
 
@@ -52,9 +52,70 @@ namespace WowPacketParserModule.V8_0_1_27101.Parsers
             }
         }
 
+        // Forever（GuildPackets.cpp GuildRoster::Write / GuildRosterMemberData operator<<）：
+        // 成员块含 DungeonScore（在 GuildClubMemberID 之前）、姓(9 位)、RaceID 后 u64、TimerunningSeasonID；
+        // 欢迎语/公告长度位在成员块之后。
+        private static void ReadGuildRosterMemberDataForever(Packet packet, params object[] idx)
+        {
+            packet.ReadPackedGuid128("Guid", idx);
+            packet.ReadUInt32("RankID", idx);
+            packet.ReadUInt32<AreaId>("AreaID", idx);
+            packet.ReadUInt32("PersonalAchievementPoints", idx);
+            packet.ReadUInt32("GuildReputation", idx);
+            packet.ReadSingle("LastSave", idx);
+
+            for (var j = 0; j < 2; ++j)
+            {
+                packet.ReadUInt32("DbID", idx, j);
+                packet.ReadUInt32("Rank", idx, j);
+                packet.ReadUInt32("Step", idx, j);
+            }
+
+            packet.ReadUInt32("VirtualRealmAddress", idx);
+            packet.ReadByteE<GuildMemberFlag>("Status", idx);
+            packet.ReadByte("Level", idx);
+            packet.ReadByteE<Class>("ClassID", idx);
+            packet.ReadByteE<Gender>("Gender", idx);
+
+            Substructures.MythicPlusHandler.ReadDungeonScoreSummary(packet, idx, "DungeonScoreSummary");
+
+            packet.ReadUInt64("GuildClubMemberID", idx);
+            packet.ReadByte("RaceID", idx);
+            packet.ReadUInt64("ClassicUnkAfterRace", idx);
+            packet.ReadInt32("TimerunningSeasonID", idx);
+
+            var nameLen = packet.ReadBits(6);
+            var surnameLen = packet.ReadBits(9);
+            var noteLen = packet.ReadBits(8);
+            var officerNoteLen = packet.ReadBits(8);
+            packet.ReadBit("Authenticated", idx);
+
+            packet.ReadWoWString("Name", nameLen, idx);
+            packet.ReadWoWString("Surname", surnameLen, idx);
+            packet.ReadWoWString("Note", noteLen, idx);
+            packet.ReadWoWString("OfficerNote", officerNoteLen, idx);
+        }
+
         [Parser(Opcode.SMSG_GUILD_ROSTER)]
         public static void HandleGuildRoster(Packet packet)
         {
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                packet.ReadUInt32("NumAccounts");
+                packet.ReadPackedTime("CreateDate");
+                packet.ReadUInt32("GuildFlags");
+                var memberCount = packet.ReadUInt32("MemberDataCount");
+
+                for (var i = 0; i < memberCount; ++i)
+                    ReadGuildRosterMemberDataForever(packet, i);
+
+                var welcomeLen = packet.ReadBits(11);
+                var infoLen = packet.ReadBits(11);
+                packet.ReadWoWString("WelcomeText", welcomeLen);
+                packet.ReadWoWString("InfoText", infoLen);
+                return;
+            }
+
             packet.ReadUInt32("NumAccounts");
             packet.ReadPackedTime("CreateDate");
             packet.ReadUInt32("GuildFlags");

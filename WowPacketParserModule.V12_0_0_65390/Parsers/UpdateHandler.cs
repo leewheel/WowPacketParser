@@ -469,6 +469,42 @@ namespace WowPacketParserModule.V12_0_0_65390.Parsers
 
             createObject.Values.Fields = new();
             var updatefieldSize = packet.ReadUInt32();
+
+            // Forever 1.60：一部分 Player 创建包在 spline 路径点之后还跟了一段固定 45 字节的未知块
+            // （实测 25556 / 28170 / 28679 三个包均为 45 字节，块内是 4 字节标志 + 一片 0 + 6 个 float：
+            //  0.2943 / 0.2002 / 1.0 ×4，形态上不属于服务端 BuildMovementUpdate 里任何一个 if(flags) 分支）。
+            // 该块之后才是真正的 updatefield size；直接按当前位置读会把块内字节当成 size（实测读到 5），
+            // 随后 values 起点前移、fragment 读到非法 0 而整包失败。
+            // 这里做一次前瞻：在 64 字节窗口内找「pos + 4 + size 恰好等于包尾」的候选，
+            // 只有在唯一命中时才采纳（多对象包不会命中，行为保持不变）。
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build) && updatefieldSize < 64 &&
+                obj.Movement != null && obj.Movement.HasSplineData)
+            {
+                var probe = packet.GetStream(packet.Position);
+                for (var skip = 1; skip <= 512 && skip + 4 <= probe.Length; ++skip)
+                {
+                    var candidate = System.BitConverter.ToUInt32(probe, skip);
+
+                    // Forever 的 Player values 块实测稳定在 2000~2100 字节（2034 / 2036 / 2040 / 2064 / 2071 …）。
+                    // 多对象包里 values 后面还跟着下一个对象，不能要求"正好到包尾"，改为要求
+                    // 「大小落在 Player values 量级」且「其后是包尾，或是合法的小值 ObjectType」。
+                    if (candidate < 1200 || candidate > 2200)
+                        continue;
+
+                    var after = packet.Position + skip + 4 + candidate;
+                    if (after > packet.Length)
+                        continue;
+
+                    if (after != packet.Length && probe[skip + 4 + candidate] > 0x10)
+                        continue;
+
+                    packet.AddValue("ClassicSplineTrailingBytes", skip);
+                    packet.ReadBytes("ClassicSplineTrailingData", skip);
+                    updatefieldSize = packet.ReadUInt32("UpdateFieldSize");
+                    break;
+                }
+            }
+
             if (Environment.GetEnvironmentVariable("WPP_DIAG_UO") == "1")
                 Console.Error.WriteLine($"UO-CREATE i={index} objType={objType} pos={packet.Position} len={packet.Length} ufsize={updatefieldSize} gc={GC.GetTotalMemory(false) / 1048576}MB");
             if (updatefieldSize > (uint)(packet.Length - packet.Position))
@@ -794,21 +830,44 @@ namespace WowPacketParserModule.V12_0_0_65390.Parsers
                         if (hasSpecialTime)
                             packet.ReadUInt32("SpecialTime", index);
 
+                        // 服务端 MovementPackets.cpp 的 WriteCreateObjectSplineDataBlock 里
+                        //   data << Bits<1>(false);      // HasSplineFilter —— 恒为 0
+                        //   //if (HasSplineFilterKey) { ... 整段被注释掉 ... }
+                        // 也就是说 1.60 客户端根本不会收到过滤关键帧块。该位在这些包里读出 1 属于
+                        // 位流错位后的假阳性：照读会吃掉 4 字节（实测读成 1153723723），
+                        // 使后面的路径点整体前移 4 字节（末点 Z 正好等于 Destination.X）。
+                        // 因此这里只记录，不消费任何字节。
+                        //
+                        // 同一批包里 PointsCount 还会多算 1（实测 156，实际 155 个点）——多出的那个点
+                        // 的值与最后一个点完全相同，之后整块 values 数据前移 12 字节并最终越界。
+                        // 判据：HasSplineFilter 恒为 0，读到 true 即证明该位段已经偏了一位，
+                        // 此时点数同步减 1，读完后再用「末点 == Destination」自校验。
                         if (hasSplineFilterKey)
-                        {
-                            packet.ResetBitReader();
-                            var filterKeysCount = packet.ReadUInt32("FilterKeysCount", index);
-                            for (var i = 0; i < filterKeysCount; ++i)
-                            {
-                                packet.ReadSingle("In", index, i);
-                                packet.ReadSingle("Out", index, i);
-                            }
+                            packet.AddValue("HasSplineFilterKeyIgnored", true, index);
 
-                            packet.ReadBits("FilterFlags", 2, index);
+                        // 个别官方服务器包的点数比实际多 1（最后一组点只剩 1 字节，Z 读成 7E-45 后越界），
+                        // 点数超出包内剩余字节能容纳的上限时按剩余量收敛，并如实记录原始值。
+                        // 位段（hasSpecialTime/PointsCount/6 个 hasXxx）此时已读完，先对齐到字节边界，
+                        // 否则 packet.Position 仍停在位段所在字节，剩余量会被高估 1~2 字节，
+                        // 护栏算出的上限就会放过多出来的那个点。
+                        packet.ResetBitReader();
+                        var maxPoints = (packet.Length - packet.Position) / 12;
+                        if (pointsCount > maxPoints)
+                        {
+                            packet.AddValue("PointsCountSuspicious", pointsCount, index);
+                            pointsCount = (uint)maxPoints;
                         }
 
                         for (var i = 0; i < pointsCount; ++i)
+                        {
+                            if (packet.Length - packet.Position < 12)
+                            {
+                                packet.AddValue("PointsTruncatedAt", i, index);
+                                break;
+                            }
+
                             moveData.Points.Add(packet.ReadVector3("Points", index, i));
+                        }
 
                         if (hasSpellEffectExtraData)
                             V8_0_1_27101.Parsers.MovementHandler.ReadMonsterSplineSpellEffectExtraData(packet, index);

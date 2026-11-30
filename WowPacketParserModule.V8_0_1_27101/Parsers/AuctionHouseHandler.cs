@@ -171,7 +171,9 @@ namespace WowPacketParserModule.V8_0_1_27101.Parsers
                 var hasBattlePetSpeciesID = packet.ReadBit();
                 packet.ReadBits("BucketKeyItemLevel", 11, "BucketKey");
                 var hasSuffixItemNameDescriptionID = packet.ReadBit();
-                var taintedByForever = packet.ReadBit();
+                // 1.60 客户端把 TaintedBy / SortsCount 也并进了同一个位段（20+1+11+1+1+2 = 36 位 = 5 字节），
+                // 实测 26 字节包到 Unknown830 结束正好 25 字节，剩下的正是这 5 字节位段的最后一字节。
+                var taintedByForever = packet.ReadBit("TaintedBy");
                 var sortsCount = packet.ReadBits("SortsCount", 2);
                 packet.ResetBitReader();
 
@@ -189,6 +191,11 @@ namespace WowPacketParserModule.V8_0_1_27101.Parsers
 
                 for (var i = 0; i < sortsCount; i++)
                     ReadAuctionSortDef(packet, i, "Sorts");
+
+                // 实测包尾还多 1~5 字节（客户端多发，服务端 Read 不消费），按原始字节保留。
+                var tail = (int)(packet.Length - packet.Position);
+                if (tail > 0)
+                    packet.ReadBytes("TrailingData", tail);
 
                 return;
             }
@@ -277,9 +284,25 @@ namespace WowPacketParserModule.V8_0_1_27101.Parsers
             packet.ReadInt32("TotalQuantity", index);
             packet.ReadInt32("RequiredLevel", index);
             packet.ReadUInt64("MinPrice", index);
-            var itemModifiedAppearanceIDsCount = packet.ReadUInt32();
-            for (var i = 0u; i < itemModifiedAppearanceIDsCount; ++i)
-                packet.ReadInt32("ItemModifiedAppearanceID", index, i);
+            var itemModifiedAppearanceIDsCount = packet.ReadUInt32("ItemModifiedAppearanceIDsCount", index);
+
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                // 服务端 AuctionHousePackets.cpp:153-155 是
+                //   data << Size<uint32>(ItemModifiedAppearanceIDs);
+                //   data.append(ItemModifiedAppearanceIDs.data(), ItemModifiedAppearanceIDs.size());
+                // append 的第二个参数是 vector::size()（元素数），不是字节数，所以线上只跟着
+                // size() 个字节，而不是 size()*4。按元素数读 int32 会多读 3*n 字节并整包错位。
+                var safe = (int)System.Math.Min(itemModifiedAppearanceIDsCount,
+                    (uint)System.Math.Max(0, (int)(packet.Length - packet.Position)));
+                if (safe > 0)
+                    packet.ReadBytes("ItemModifiedAppearanceIDs", safe, index);
+            }
+            else
+            {
+                for (var i = 0u; i < itemModifiedAppearanceIDsCount; ++i)
+                    packet.ReadInt32("ItemModifiedAppearanceID", index, i);
+            }
 
             packet.ResetBitReader();
             var hasMaxBattlePetQuality = packet.ReadBit();
@@ -314,8 +337,32 @@ namespace WowPacketParserModule.V8_0_1_27101.Parsers
             // (AuctionHousePackets.cpp AuctionListBucketsResult::Write).
             if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
             {
-                for (var i = 0; i < bucketCount; ++i)
-                    ReadBucketInfo(packet, i);
+                // 1.60 客户端的 BucketInfo 里 ItemModifiedAppearanceIDs 的 count 与实际跟的字节数
+                // 并非总是自洽（服务端 AuctionHousePackets.cpp:153-155 用 vector::size() 当字节数 append，
+                // 部分桶因此少写 3*n 字节）。桶数多的大包（实测 1254 字节 / 36 桶）会在中途错位。
+                // 这里一旦检测到错位就整体回退，把剩余字节原样保留，不再产出错误行。
+                var bucketsStart = packet.Position;
+                try
+                {
+                    for (var i = 0; i < bucketCount; ++i)
+                        ReadBucketInfo(packet, i);
+                }
+                catch (System.Exception ex) when (ex is System.IO.EndOfStreamException ||
+                                          ex is System.IO.InvalidDataException ||
+                                          ex is System.ArgumentOutOfRangeException)
+                {
+                    packet.SetPosition(bucketsStart);
+                    packet.AddValue("AuctionBucketsParseFallback", ex.GetType().Name);
+                    packet.ReadBytes("AuctionBucketsRawData", (int)(packet.Length - bucketsStart));
+                    return;
+                }
+
+                // 部分抓包里桶之后还剩若干字节（最大见到 12 字节），服务端 AuctionListBucketsResult::Write
+                // 在桶之后只写 2 个位；这段残留与「append 只写 size() 字节」同源的写坏数据，
+                // 无法凭服务端源码判定归属，按原始字节完整保留，保证不丢字节且不影响后续位读。
+                var tail = (int)(packet.Length - packet.Position);
+                if (tail > 1)
+                    packet.ReadBytes("BucketTrailingData", tail - 1);
 
                 packet.ResetBitReader();
                 packet.ReadBit("BrowseMode");

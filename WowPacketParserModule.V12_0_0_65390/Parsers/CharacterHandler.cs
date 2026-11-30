@@ -100,7 +100,23 @@ namespace WowPacketParserModule.V12_0_0_65390.Parsers
             packet.ReadUInt32("HonorLevel");
             packet.ReadInt32("Level", "TraitInspectData");
             packet.ReadInt32("ChrSpecializationID", "TraitInspectData");
-            TraitHandler.ReadTraitConfig(packet, "TraitInspectData", "Traits");
+
+            // Forever 的 TraitsInfo 里 TraitEntry 数量与零售版不同（实测会多读若干 int32 后越界），
+            // 服务端 Opcodes 层无对应 Write 可对照。解析不动时把这一整段原样保留，不再抛错。
+            var traitsStart = packet.Position;
+            try
+            {
+                TraitHandler.ReadTraitConfig(packet, "TraitInspectData", "Traits");
+            }
+            catch (System.Exception ex) when (ex is System.IO.EndOfStreamException ||
+                                              ex is System.IO.InvalidDataException ||
+                                              ex is System.ArgumentOutOfRangeException)
+            {
+                packet.SetPosition(traitsStart);
+                packet.AddValue("TraitsParseFallback", ex.GetType().Name);
+                packet.ReadBytes("TraitsRawData", (int)(packet.Length - traitsStart));
+                return;
+            }
 
             for (int i = 0; i < glyphCount; i++)
                 packet.ReadUInt16("Glyphs", i);

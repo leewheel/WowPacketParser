@@ -1,4 +1,4 @@
-namespace WowPacketParser.Enums
+﻿namespace WowPacketParser.Enums
 {
     public enum Opcode
     {
@@ -3965,6 +3965,18 @@ namespace WowPacketParser.Enums
         CMSG_UNKNOWN_44019A,
         CMSG_UNKNOWN_44019F,
         CMSG_UNKNOWN_44017D,
+        CMSG_UNKNOWN_4400C5,
+        CMSG_UNKNOWN_440115,
+        CMSG_UNKNOWN_4401B3,
+        CMSG_UNKNOWN_4401B4,
+        CMSG_UNKNOWN_4401B5,
+        CMSG_UNKNOWN_440032,
+        CMSG_UNKNOWN_44009A,
+        CMSG_UNKNOWN_2D0012,
+        CMSG_UNKNOWN_3E031D,
+        CMSG_UNKNOWN_440106,
+        CMSG_UNKNOWN_4400AF,
+        SMSG_UNKNOWN_4700F9,
         SMSG_UNKNOWN_470052,
         SMSG_UNKNOWN_470376,
         SMSG_UNKNOWN_470059,

@@ -1,4 +1,4 @@
-namespace WowPacketParser.Enums
+﻿namespace WowPacketParser.Enums
 {
     public enum ClientVersionBuild
     {
@@ -1183,6 +1183,12 @@ namespace WowPacketParser.Enums
         // 70938（2026-11-15 抓包）— 初版沿用 70888 的派生规则（0x47 主段自 index 0x0124 起 +1），
         // 使用独立模块 WowPacketParserModule.V1_60_1_70938.dll
         V1_60_1_70938 = 70938, // release (current)
+        // 2026-11-19 抓包，复用 V1_60_1_70938 模块
+        V1_60_1_70959 = 70959,
+        // 2026-11-21 抓包，复用 V1_60_1_70938 模块
+        V1_60_1_71037 = 71037,
+        // 2026-11-26 抓包，复用 V1_60_1_70938 模块
+        V1_60_1_71139 = 71139,
 
         V5_5_4_69155 = 69155, // live
         V5_5_4_70579 = 70579, // live

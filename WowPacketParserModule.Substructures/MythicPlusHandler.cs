@@ -28,7 +28,9 @@ namespace WowPacketParserModule.Substructures
             packet.ReadInt32("BestRunLevel", indexes);
             packet.ReadInt32("BestRunDurationMS", indexes);
 
-            if (ClientVersion.AddedInVersion(ClientVersionBuild.V11_1_0_59347))
+            // Forever 1.60：服务端无条件写 uint8 Unknown1110（MythicPlusPacketsCommon.cpp:29）
+            if (ClientVersion.AddedInVersion(ClientVersionBuild.V11_1_0_59347) ||
+                ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
                 packet.ReadByte("Unknown1110", indexes);
 
             packet.ResetBitReader();

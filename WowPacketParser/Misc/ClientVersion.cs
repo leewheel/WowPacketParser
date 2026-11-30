@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -1862,6 +1862,15 @@ namespace WowPacketParser.Misc
                 // 70938 使用独立专属模块（初版沿用 70888 的 opcode 派生规则）
                 case ClientVersionBuild.V1_60_1_70938:
                     return ClientVersionBuild.V1_60_1_70938;
+                // 70959 复用 70938 模块（相邻 build，先跑实测再决定是否拆独立模块）
+                case ClientVersionBuild.V1_60_1_70959:
+                    return ClientVersionBuild.V1_60_1_70938;
+                // 71037 复用 70938 模块
+                case ClientVersionBuild.V1_60_1_71037:
+                    return ClientVersionBuild.V1_60_1_70938;
+                // 71139 复用 70938 模块
+                case ClientVersionBuild.V1_60_1_71139:
+                    return ClientVersionBuild.V1_60_1_70938;
                 // 国服经典服 3.80.x — 使用独立模块 WowPacketParserModule.V3_80_2_69137.dll（fallback 到 V5_5_0_61735 模块）
                 case ClientVersionBuild.V3_8_0_69078:
                 case ClientVersionBuild.V3_80_2_69137:
@@ -1979,6 +1988,9 @@ namespace WowPacketParser.Misc
         ClientVersionBuild.V1_60_1_70862 => "1.60.1.70862",
         ClientVersionBuild.V1_60_1_70888 => "1.60.1.70888",
         ClientVersionBuild.V1_60_1_70938 => "1.60.1.70938",
+        ClientVersionBuild.V1_60_1_70959 => "1.60.1.70959",
+        ClientVersionBuild.V1_60_1_71037 => "1.60.1.71037",
+        ClientVersionBuild.V1_60_1_71139 => "1.60.1.71139",
         _ => Build.ToString()
     };
 
@@ -2704,6 +2716,9 @@ namespace WowPacketParser.Misc
                 case ClientVersionBuild.V1_60_1_70862:
                 case ClientVersionBuild.V1_60_1_70888:
                 case ClientVersionBuild.V1_60_1_70938:
+                case ClientVersionBuild.V1_60_1_70959:
+                case ClientVersionBuild.V1_60_1_71037:
+                case ClientVersionBuild.V1_60_1_71139:
                     return true;
                 default:
                     return false;

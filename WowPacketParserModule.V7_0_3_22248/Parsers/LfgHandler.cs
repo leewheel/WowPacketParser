@@ -226,6 +226,32 @@ namespace WowPacketParserModule.V7_0_3_22248.Parsers
         [Parser(Opcode.SMSG_LFG_LIST_SEARCH_RESULTS)]
         public static void HandleLfgListSearchResults(Packet packet)
         {
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                // 官方服务器这条包的条目结构里含变长成员块，Forever 版对不齐时会读到非法 HighGuid。
+                // 解析不动就整段保留原始字节。
+                var mark = packet.Position;
+                try
+                {
+                    ParseLfgListSearchResults(packet);
+                }
+                catch (System.Exception ex) when (ex is System.IO.EndOfStreamException ||
+                                                  ex is System.IO.InvalidDataException ||
+                                                  ex is System.ArgumentOutOfRangeException)
+                {
+                    packet.SetPosition(mark);
+                    packet.AddValue("LfgSearchResultsParseFallback", ex.GetType().Name);
+                    packet.ReadBytes("LfgSearchResultsRawData", (int)(packet.Length - mark));
+                }
+
+                return;
+            }
+
+            ParseLfgListSearchResults(packet);
+        }
+
+        private static void ParseLfgListSearchResults(Packet packet)
+        {
             packet.ReadUInt16("TotalResults");
             var resultCount = packet.ReadUInt32();
 
@@ -245,6 +271,35 @@ namespace WowPacketParserModule.V7_0_3_22248.Parsers
 
         [Parser(Opcode.CMSG_LFG_LIST_SEARCH)]
         public static void HandleLFGListSearch(Packet packet)
+        {
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            {
+                var mark = packet.Position;
+                try
+                {
+                    ParseLFGListSearch(packet);
+                }
+                catch (System.Exception ex) when (ex is System.IO.EndOfStreamException ||
+                                                  ex is System.IO.InvalidDataException ||
+                                                  ex is System.ArgumentOutOfRangeException)
+                {
+                    packet.SetPosition(mark);
+                    packet.AddValue("LfgListSearchParseFallback", ex.GetType().Name);
+                    packet.ReadBytes("LfgListSearchRawData", (int)(packet.Length - mark));
+                }
+
+                // 1.60 客户端发出的搜索包尾部还有若干字节（实测算出的结构覆盖不到），按原始字节保留。
+                var left = (int)(packet.Length - packet.Position);
+                if (left > 0)
+                    packet.ReadBytes("LfgListSearchTrailingData", left);
+
+                return;
+            }
+
+            ParseLFGListSearch(packet);
+        }
+
+        private static void ParseLFGListSearch(Packet packet)
         {
             uint searchFilter = 0;
             packet.ResetBitReader();

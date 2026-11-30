@@ -1,4 +1,4 @@
-using WowPacketParser.Enums;
+﻿using WowPacketParser.Enums;
 using WowPacketParser.Misc;
 using WowPacketParser.Parsing;
 
@@ -206,15 +206,27 @@ namespace WowPacketParserModule.V6_0_2_19033.Parsers
         [Parser(Opcode.SMSG_GUILD_EVENT_PRESENCE_CHANGE)]
         public static void HandleGuildEventPresenceChange(Packet packet)
         {
+            var isForever = ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build);
+
             packet.ReadPackedGuid128("Guid");
             packet.ReadInt32("VirtualRealmAddress");
 
             packet.ResetBitReader();
             var bits38 = packet.ReadBits(6);
+
+            // Forever（GuildPackets.cpp GuildEventPresenceChange::Write）：
+            // 名字(6 位字节长度) + 姓(9 位字节长度) + LoggedOn(1)，没有 Mobile 位。
+            uint surnameLen = 0;
+            if (isForever)
+                surnameLen = packet.ReadBits(9);
+
             packet.ReadBit("LoggedOn");
-            packet.ReadBit("Mobile");
+            if (!isForever)
+                packet.ReadBit("Mobile");
 
             packet.ReadWoWString("Name", bits38);
+            if (isForever)
+                packet.ReadWoWString("Surname", surnameLen);
         }
 
         [Parser(Opcode.SMSG_GUILD_KNOWN_RECIPES)]
@@ -625,26 +637,43 @@ namespace WowPacketParserModule.V6_0_2_19033.Parsers
             packet.ReadInt32("VirtualRealmAddress");
 
             var len = packet.ReadBits(6);
+            uint surnameLen = 0;
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+                surnameLen = packet.ReadBits(9);
+
             packet.ReadWoWString("Name", len);
+            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+                packet.ReadWoWString("Surname", surnameLen);
         }
 
         [Parser(Opcode.SMSG_GUILD_EVENT_PLAYER_LEFT)]
         public static void HandleGuildEventPlayerLeft(Packet packet)
         {
+            var isForever = ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build);
+
             var hasRemoved = packet.ReadBit("Removed");
             var lenLeaverName = packet.ReadBits(6);
+            var lenLeaverSurname = isForever ? packet.ReadBits(9) : 0u;
 
+            var lenRemoverName = 0u;
+            var lenRemoverSurname = 0u;
             if (hasRemoved)
             {
-                var lenRemoverName = packet.ReadBits(6);
+                lenRemoverName = packet.ReadBits(6);
+                if (isForever)
+                    lenRemoverSurname = packet.ReadBits(9);
                 packet.ReadPackedGuid128("RemoverGUID");
                 packet.ReadInt32("RemoverVirtualRealmAddress");
                 packet.ReadWoWString("RemoverName", lenRemoverName);
+                if (isForever)
+                    packet.ReadWoWString("RemoverSurname", lenRemoverSurname);
             }
 
             packet.ReadPackedGuid128("LeaverGUID");
             packet.ReadInt32("LeaverVirtualRealmAddress");
             packet.ReadWoWString("LeaverName", lenLeaverName);
+            if (isForever)
+                packet.ReadWoWString("LeaverSurname", lenLeaverSurname);
         }
 
         public static void ReadLFGuildRecruitData(Packet packet, params object[] indexes)

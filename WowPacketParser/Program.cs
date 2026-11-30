@@ -47,6 +47,18 @@ namespace WowPacketParser
                 return;
             }
 
+            // Opcode calibration mode: dump every distinct opcode with the handlers that can
+            // consume it exactly. Used for client builds without an authoritative opcode table.
+            if (Environment.GetEnvironmentVariable("WPP_CALIBRATE") == "1")
+            {
+                foreach (var f in files)
+                {
+                    var outPath = Path.ChangeExtension(f, ".calibrate.txt");
+                    Misc.OpcodeCalibrator.Run(f, outPath);
+                }
+                return;
+            }
+
             // config options are handled in Misc.Settings
             Utilities.RemoveConfigOptions(ref files);
 

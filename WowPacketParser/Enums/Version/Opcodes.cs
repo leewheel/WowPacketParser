@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Globalization;
 using WowPacketParser.Enums.Version.V1_13_2_31446;
 using WowPacketParser.Enums.Version.V1_13_4_33598;
@@ -19,6 +19,9 @@ using WowPacketParser.Enums.Version.V1_60_1_70790;
 using WowPacketParser.Enums.Version.V1_60_1_70862;
 using WowPacketParser.Enums.Version.V1_60_1_70888;
 using WowPacketParser.Enums.Version.V1_60_1_70938;
+using WowPacketParser.Enums.Version.V1_60_1_70959;
+using WowPacketParser.Enums.Version.V1_60_1_71037;
+using WowPacketParser.Enums.Version.V1_60_1_71139;
 using WowPacketParser.Enums.Version.V2_4_3_8606;
 using WowPacketParser.Enums.Version.V2_5_1_38835;
 using WowPacketParser.Enums.Version.V2_5_2_39570;
@@ -1372,6 +1375,9 @@ namespace WowPacketParser.Enums.Version
                 case ClientVersionBuild.V1_60_1_70862:
                 case ClientVersionBuild.V1_60_1_70888:
                 case ClientVersionBuild.V1_60_1_70938:
+                case ClientVersionBuild.V1_60_1_70959:
+                case ClientVersionBuild.V1_60_1_71037:
+                case ClientVersionBuild.V1_60_1_71139:
                     return ClientVersionBuild.V1_60_1_70338;
                 default:
                     return ClientVersionBuild.V3_3_5a_12340;
@@ -1407,6 +1413,18 @@ namespace WowPacketParser.Enums.Version
             // 是否仍逐 opcode 一致，以 70938 抓包实跑结果回填。
             if (ClientVersion.Build == ClientVersionBuild.V1_60_1_70938 || build == ClientVersionBuild.V1_60_1_70938)
                 return Opcodes_1_60_1_70938.Opcodes(direction);
+
+            // 70959：沿用 70938 派生规则，仅覆盖实测差异（SMSG_ACHIEVEMENT_EARNED 0x4700ED -> 0x4700EE）
+            if (ClientVersion.Build == ClientVersionBuild.V1_60_1_70959 || build == ClientVersionBuild.V1_60_1_70959)
+                return Opcodes_1_60_1_70959.Opcodes(direction);
+
+            // 71037：沿用 70959 表，实测差异另行覆盖
+            if (ClientVersion.Build == ClientVersionBuild.V1_60_1_71037 || build == ClientVersionBuild.V1_60_1_71037)
+                return Opcodes_1_60_1_71037.Opcodes(direction);
+
+            // 71139：沿用 71037 表，实测差异另行覆盖
+            if (ClientVersion.Build == ClientVersionBuild.V1_60_1_71139 || build == ClientVersionBuild.V1_60_1_71139)
+                return Opcodes_1_60_1_71139.Opcodes(direction);
 
             switch (GetOpcodeDefiningBuild(build))
             {
@@ -1636,6 +1654,9 @@ namespace WowPacketParser.Enums.Version
                 case ClientVersionBuild.V1_60_1_70338:
                     return Opcodes_1_60_1_70338.Opcodes(direction);
                 case ClientVersionBuild.V3_80_2_69137:
+                    // 70522（泰坦重铸）opcode 与 69137 已有实证差异，走自己的覆盖表
+                    if (ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+                        return V3_80_2_70522.Opcodes_3_8_0_70522.Opcodes(direction);
                     return V3_80_2_69137.Opcodes_3_8_0.Opcodes(direction);
                 default:
                     return Opcodes_3_3_5.Opcodes(direction);

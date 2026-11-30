@@ -1,4 +1,4 @@
-using WowPacketParser.Enums.Version.V1_60_1_70338;
+﻿using WowPacketParser.Enums.Version.V1_60_1_70338;
 using WowPacketParser.Misc;
 
 namespace WowPacketParser.Enums.Version.V1_60_1_70938
@@ -61,11 +61,27 @@ namespace WowPacketParser.Enums.Version.V1_60_1_70938
                 result.Add(Opcode.CMSG_UNKNOWN_44017F, 0x0044017F);
                 result.Add(Opcode.CMSG_UNKNOWN_44019A, 0x0044019A);
                 result.Add(Opcode.CMSG_UNKNOWN_44019F, 0x0044019F);
+                // 71037 实测（dump_1.60.1.71037_2026-11-21_10-26-01.pkt）：以下 5 个 wire 值
+                // 在任何基表里都没有对应名，按既有 SMSG_/CMSG_UNKNOWN_<值> 惯例登记。
+                result.Add(Opcode.CMSG_UNKNOWN_4400C5, 0x004400C5);
+                result.Add(Opcode.CMSG_UNKNOWN_440115, 0x00440115);
+                result.Add(Opcode.CMSG_UNKNOWN_4401B3, 0x004401B3);
+                result.Add(Opcode.CMSG_UNKNOWN_4401B4, 0x004401B4);
+                result.Add(Opcode.CMSG_UNKNOWN_4401B5, 0x004401B5);
+                result.Add(Opcode.CMSG_UNKNOWN_440032, 0x00440032);
+                result.Add(Opcode.CMSG_UNKNOWN_44009A, 0x0044009A);
+                result.Add(Opcode.CMSG_UNKNOWN_2D0012, 0x002D0012);
+                result.Add(Opcode.CMSG_UNKNOWN_3E031D, 0x003E031D);
+                result.Add(Opcode.CMSG_UNKNOWN_440106, 0x00440106);
+                result.Add(Opcode.CMSG_UNKNOWN_4400AF, 0x004400AF);
             }
             else
             {
                 result.Add(Opcode.SMSG_UNKNOWN_470052, 0x00470052);
                 result.Add(Opcode.SMSG_UNKNOWN_4700F6, 0x004700F6);
+                // 71037 实测：count(u32) + 5 × 50 字节定长记录（254 = 4 + 5*50 恰好读完）
+                result.Add(Opcode.SMSG_UNKNOWN_470366, 0x00470366);
+                result.Add(Opcode.SMSG_UNKNOWN_4700F9, 0x004700F9);
             }
 
             return result;
