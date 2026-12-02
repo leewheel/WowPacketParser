@@ -75,7 +75,7 @@ namespace WowPacketParser.Parsing.Parsers
             TempGossipOptionPOI.Reset();
         }
 
-        public static void AddToCreatureTrainers(uint? trainerId, TimeSpan timeSpan, bool checkDelay = false)
+        public static void AddToCreatureTrainers(uint? trainerId, TimeSpan timeSpan, bool checkDelay = false, WowGuid trainerGuid = null)
         {
             if (LastGossipOption.HasSelection)
             {
@@ -83,7 +83,20 @@ namespace WowPacketParser.Parsing.Parsers
                     Storage.CreatureTrainers.Add(new CreatureTrainer { CreatureID = LastGossipOption.Guid.GetEntry(), MenuID = LastGossipOption.MenuId, OptionID = LastGossipOption.OptionIndex, TrainerID = trainerId }, timeSpan);
             }
             else
-                Storage.CreatureTrainers.Add(new CreatureTrainer { CreatureID = LastGossipOption.Guid.GetEntry(), MenuID = 0, OptionID = 0, TrainerID = trainerId }, timeSpan);
+            {
+                // 没有待定的 gossip 选择时，LastGossipOption.Guid 是 null，
+                // 旧代码在这里直接 Guid.GetEntry() 抛 NullReferenceException
+                // （国服 3.80.2 的 SMSG_TRAINER_LIST 3 个包全挂在这）。
+                // 用包里的 TrainerGUID 兜底，实在没有就跳过，不再让整包算解析失败。
+                if (trainerGuid == null)
+                {
+                    LastGossipOption.Reset();
+                    TempGossipOptionPOI.Reset();
+                    return;
+                }
+
+                Storage.CreatureTrainers.Add(new CreatureTrainer { CreatureID = trainerGuid.GetEntry(), MenuID = 0, OptionID = 0, TrainerID = trainerId }, timeSpan);
+            }
 
             LastGossipOption.Reset();
             TempGossipOptionPOI.Reset();

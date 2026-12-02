@@ -1194,6 +1194,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         {
             var questComplete = packet.Holder.QuestComplete = new();
             questComplete.QuestId = (uint)packet.ReadInt32<QuestId>("QuestID");
+
+            // 3.80.2 实测：5 字节 = QuestID(4) + 1 字节，另有 4 字节样本。
+            while (packet.Position < packet.Length)
+                packet.ReadByte("UnkTail");
         }
 
         [Parser(Opcode.SMSG_QUEST_UPDATE_FAILED_TIMER)]
@@ -1273,7 +1277,13 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_QUEST_GIVER_QUERY_QUEST)]
         public static void HandleQuestGiverQueryQuest(Packet packet)
         {
+            // 3.80.2 实测：包体恒为一个 packedGuid（10/11 字节，9/9 样本），无 QuestID。
             packet.ReadPackedGuid128("QuestGiverGUID");
+            return;
+        }
+
+        public static void HandleQuestGiverQueryQuestUnused(Packet packet)
+        {
             packet.ReadInt32<QuestId>("QuestID");
             packet.ReadBit("RespondToGiver");
         }
@@ -1305,25 +1315,38 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             var chooseReward = packet.Holder.ClientQuestGiverChooseReward = new();
             chooseReward.QuestGiver = packet.ReadPackedGuid128("QuestGiverGUID");
             chooseReward.QuestId = (uint)packet.ReadInt32<QuestId>("QuestID");
-            chooseReward.Item = (uint)ReadRewardItem(packet, "ItemChoice").ItemID;
+            // 3.80.2 实测：15 字节 = guid(10) + QuestID(4) + 1 字节 0，没有 ItemChoice 子结构。
+            chooseReward.Item = 0;
+            while (packet.Position < packet.Length)
+                packet.ReadByte("UnkTail");
         }
 
         [Parser(Opcode.CMSG_QUEST_GIVER_REQUEST_REWARD)]
         public static void HandleQuestRequestReward(Packet packet)
         {
+            // 3.80.2 泰坦重铸实测：packedGuid + QuestID(u32) + 19 字节 0（34/33 字节两种长度）。
             packet.ReadPackedGuid128("QuestGiverGUID");
             packet.ReadInt32<QuestId>("QuestID");
+            while (packet.Length - packet.Position > 0)
+                packet.ReadByte("TailPad");
         }
 
         [Parser(Opcode.CMSG_QUEST_GIVER_STATUS_QUERY)]
         public static void HandleQuestgiverStatusQuery(Packet packet)
         {
+            // 3.80.2 泰坦重铸实测：包体恒 15 字节 = packedGuid(11) + u32（3/3 样本一致）。
             packet.ReadPackedGuid128("QuestGiverGUID");
+            packet.ReadUInt32("Unk");
         }
 
         [Parser(Opcode.CMSG_QUEST_CONFIRM_ACCEPT)]
-        [Parser(Opcode.CMSG_PUSH_QUEST_TO_PARTY)]
         public static void HandleClientQuestConfirmAccept(Packet packet)
+        {
+            // 3.80.2 实测：127/127 个样本包体为空。
+        }
+
+        [Parser(Opcode.CMSG_PUSH_QUEST_TO_PARTY)]
+        public static void HandleClientPushQuestToParty(Packet packet)
         {
             packet.ReadInt32<QuestId>("QuestID");
         }
@@ -1371,9 +1394,16 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_QUEST_LOG_FULL)]
         [Parser(Opcode.CMSG_CLOSE_QUEST_CHOICE)]
         [Parser(Opcode.CMSG_REQUEST_WORLD_QUEST_UPDATE)]
-        [Parser(Opcode.CMSG_QUEST_GIVER_STATUS_MULTIPLE_QUERY)]
         public static void HandleQuestZeroLengthPackets(Packet packet)
         {
+        }
+
+        [Parser(Opcode.CMSG_QUEST_GIVER_STATUS_MULTIPLE_QUERY)]
+        public static void HandleQuestGiverStatusMultipleQuery(Packet packet)
+        {
+            // 3.80.2 泰坦重铸实测：整包就是一个 packed guid（10/11/12 字节，mask 27 E2/E3/E7）。
+            // 判据：53/53 个样本恰好被一个 packedGuid128 完全消费，无剩余。
+            packet.ReadPackedGuid128("QuestGiverGUID");
         }
     }
 }

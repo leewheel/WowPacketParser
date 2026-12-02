@@ -249,6 +249,18 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             float? discount = CoreParsers.NpcHandler.GetFactionVendorDiscount(guid);
 
             trainer.Type = packet.ReadInt32E<TrainerType>("TrainerType");
+            if (ClientVersion.Build == ClientVersionBuild.V3_80_2_70522 ||
+                ClientVersion.Build == ClientVersionBuild.V5_5_4_70579)
+            {
+                // 国服 3.80.2 实测：TrainerType 是 **1 字节**，不是 4 字节。按 4 字节读会把
+                // TrainerID / count 全部错位，count 变成一个天文数字，随后循环 34 字节/条直接越界。
+                // 两个样本（唯一 2 种长度）互相印证：
+                //   len=550  guid(12B) | 02 | TrainerID=39  | count=14  | 14*34 + 2bit + 51B 问候
+                //   len=8773 guid(10B) | 00 | TrainerID=420 | count=256 | 256*34 + 2bit + 48B 问候
+                //   两条都精确吃到包尾（8773 = 19 + 8704 + 2 + 48）。
+                packet.SetPosition(packet.Position - 4);
+                trainer.Type = packet.ReadByteE<TrainerType>("TrainerType");
+            }
             trainer.Id = packet.ReadUInt32("TrainerID");
 
             var count = packet.ReadUInt32("Spells");
@@ -294,7 +306,7 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             trainer.Greeting = packet.ReadWoWString("Greeting", greetingLength);
 
             Storage.Trainers.Add(trainer, packet.TimeSpan);
-            CoreParsers.NpcHandler.AddToCreatureTrainers(trainer.Id, packet.TimeSpan);
+            CoreParsers.NpcHandler.AddToCreatureTrainers(trainer.Id, packet.TimeSpan, false, guid);
         }
 
         [Parser(Opcode.SMSG_TRAINER_BUY_FAILED)]
@@ -415,6 +427,15 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
                 return;
             packetGossip.GossipUnit = packet.ReadPackedGuid128("GossipUnit");
 
+            // 3.80.2.70522 实测：23/23 个样本包体恰好被一个 packedGuid 完全消费
+            // （10/11/12 字节随 mask 变化），没有 MenuID / OptionID / PromotionCode。
+            if (packet.Length - packet.Position == 0)
+            {
+                CoreParsers.NpcHandler.LastGossipOption.GossipSelectOption(0, 0, packet.TimeSpan);
+                CoreParsers.NpcHandler.TempGossipOptionPOI.GossipSelectOption(0, 0, packet.TimeSpan);
+                return;
+            }
+
             var menuID = packetGossip.MenuId = packet.ReadUInt32("MenuID");
             uint optionID = 0;
             var gossipOptionId = packet.ReadInt32("GossipOptionID");
@@ -434,7 +455,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         {
             WowGuid guid = packet.ReadPackedGuid128("SpellClickUnitGUID");
             packet.Holder.SpellClick = new() { Target = guid };
-            packet.ReadBit("TryAutoDismount");
+            // 3.80.2 泰坦重铸实测：guid 之后是 u32 + u32 + u8（19/21 字节两种长度）。
+            packet.ReadUInt32("Unk1");
+            packet.ReadUInt32("Unk2");
+            packet.ReadByte("TryAutoDismount");
 
             if (guid.GetObjectType() == ObjectType.Unit)
                 Storage.NpcSpellClicks.Add(guid, packet.TimeSpan);
@@ -454,6 +478,9 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             CoreParsers.NpcHandler.LastGossipOption.Reset();
             CoreParsers.NpcHandler.TempGossipOptionPOI.Reset();
             CoreParsers.NpcHandler.LastGossipOption.Guid = packet.ReadPackedGuid128("Healer");
+            // 3.80.2 泰坦重铸实测：guid 之后另有 8 字节（两个 u32），18/20 字节两种长度。
+            packet.ReadUInt32("Unk1");
+            packet.ReadUInt32("Unk2");
         }
 
         [Parser(Opcode.CMSG_BANKER_ACTIVATE)]

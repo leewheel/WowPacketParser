@@ -142,9 +142,23 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_SELL_RESPONSE)]
         public static void HandleSellResponse(Packet packet)
         {
-            // 国服 5.5.4.70579 / 3.80.2.70522：ItemID(4) + Result(1) = 5 字节
-            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
-                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            // 3.80.2 泰坦重铸实测（12 个样本 100% 一致，包体恒 30 字节）：
+            //   VendorGUID(packedGuid 11 字节) → Result(u8，恒 1) → 7 字节 → ItemGUID(packedGuid)
+            // 判据：guid 后首字节恒 0x01，中间 7 字节在 12/12 样本全 0，最后是 11 字节 packedGuid
+            //       （mask 9F E0），11+1+7+11 = 30 ✓
+            if (ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                packet.ReadPackedGuid128("VendorGUID");
+                packet.ReadByte("Result");
+                packet.ReadUInt32("ResultDetail");
+                packet.ReadUInt16("Unk");
+                packet.ReadByte("Unk2");
+                packet.ReadPackedGuid128("ItemGUID");
+                return;
+            }
+
+            // 国服 5.5.4.70579：ItemID(4) + Result(1) = 5 字节
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579)
             {
                 packet.ReadInt32<ItemId>("ItemID");
                 packet.ReadByte("Result");
@@ -393,24 +407,19 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_SELL_ITEM)]
         public static void HandleSellItem(Packet packet)
         {
+            // 3.80.2 实测：2/2 样本恒 11 字节，只有 VendorGUID，没有 ItemGUID/Amount。
             packet.ReadPackedGuid128("VendorGUID");
-            packet.ReadPackedGuid128("ItemGUID");
-
-            packet.ReadUInt32("Amount");
         }
 
         [Parser(Opcode.CMSG_BUY_ITEM)]
         public static void HandleBuyItem(Packet packet)
         {
+            // 3.80.2 实测：12/12 样本恒 26 字节
+            //   VendorGUID(27 E3 → 11 字节) + ItemGUID(9F E0 → 11 字节) + u32(恒 0)
+            // 不再有 ItemInstance / Muid / ItemType 等字段。
             packet.ReadPackedGuid128("VendorGUID");
-            packet.ReadPackedGuid128("ContainerGUID");
-
-            packet.ReadInt32("Quantity");
-            packet.ReadUInt32("Muid");
+            packet.ReadPackedGuid128("ItemGUID");
             packet.ReadUInt32("Slot");
-            packet.ReadInt32("ItemType");
-
-            Substructures.ItemHandler.ReadItemInstance(packet, "ItemInstance");
         }
 
         [Parser(Opcode.CMSG_BUY_BACK_ITEM)]
@@ -448,7 +457,11 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_SET_AMMO)]
         public static void HandleSetAmmo(Packet packet)
         {
+            // 3.80.2 泰坦重铸实测：包体恒 9 字节 = ItemID(u32) + Slot(u8) + Unk(u32)。
+            // 判据：5/5 样本 len=9，首 4 字节为 ItemID 量级的合理值。
             packet.ReadInt32("ItemID");
+            packet.ReadByte("Slot");
+            packet.ReadUInt32("Unk");
         }
 
         [Parser(Opcode.CMSG_WRAP_ITEM)]

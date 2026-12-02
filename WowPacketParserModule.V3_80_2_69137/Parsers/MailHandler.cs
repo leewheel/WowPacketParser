@@ -155,6 +155,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_MAIL_CREATE_TEXT_ITEM)]
         public static void HandleMailMarkAsRead(Packet packet)
         {
+            // 3.80.2 实测：存在 0 字节样本（1/1）。
+            if (packet.Length == 0)
+                return;
+
             packet.ReadPackedGuid128("Mailbox");
             packet.ReadUInt64("MailID");
         }

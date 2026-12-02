@@ -1,6 +1,5 @@
 <Solution>
   <Project Path="WowPacketParser.Proto/WowPacketParser.Proto.csproj" />
-  <Project Path="WowPacketParser/WowPacketParser.csproj" />
   <Project Path="WowPacketParserModule.BattleNet.V37165/WowPacketParserModule.BattleNet.V37165.csproj" />
   <Project Path="WowPacketParserModule.Substructures/WowPacketParserModule.Substructures.csproj" />
   <Project Path="WowPacketParserModule.V1_13_2_31446/WowPacketParserModule.V1_13_2_31446.csproj" />
@@ -31,4 +30,5 @@
   <Project Path="WowPacketParserModule.V11_0_0_55666/WowPacketParserModule.V11_0_0_55666.csproj" />
   <Project Path="WowPacketParserModule.V12_0_0_65390/WowPacketParserModule.V12_0_0_65390.csproj" />
   <Project Path="WowPacketParser.Tests/WowPacketParser.Tests.csproj" />
+  <Project Path="WowPacketParser/WowPacketParser.csproj" />
 </Solution>

@@ -236,6 +236,12 @@ namespace WowPacketParser.Enums
                 case WowCSEntityFragments.PlayerInitiativeComponent_C:
                     return true;
                 case WowCSEntityFragments.FVendor_C:
+                    // 3.80.2 泰坦重铸实测：FVendor_C 不额外占用「间接」位。
+                    // 判据：427 个 8 字节 values 块恒为
+                    //   IsOwned(1) + HasFragmentUpdates(1) + changedFragments(1, 例 0x05 = CGObject|FVendor_C)
+                    //   + 5 字节 VendorData（掩码 0xC0 = 2 个字段全改 + int32），中间没有间接位。
+                    if (ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+                        return false;
                     return (ClientVersion.AddedInVersion(ClientBranch.Retail, ClientVersionBuild.V11_0_7_58630) && ClientVersion.RemovedInVersion(ClientBranch.Retail, ClientVersionBuild.V11_2_7_64632)) ||
                         ClientVersion.AddedInVersion(ClientBranch.Classic, ClientVersionBuild.V1_15_8_63829) ||
                         ClientVersion.AddedInVersion(ClientBranch.MoP, ClientVersionBuild.V5_5_0_61735) ||

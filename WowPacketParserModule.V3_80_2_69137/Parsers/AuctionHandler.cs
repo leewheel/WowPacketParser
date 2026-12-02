@@ -685,6 +685,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_AUCTION_SET_FAVORITE_ITEM)]
         public static void HandleAuctionSetFavoriteItem(Packet packet)
         {
+            // 3.80.2 实测：2/2 样本包体为空。
+            if (ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+                return;
+
             packet.ReadBit("IsNotFavorite");
             ReadAuctionFavoriteInfo(packet, "FavoriteInfo");
         }

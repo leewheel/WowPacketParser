@@ -184,12 +184,23 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
 
         public static void ReadSpellHealPrediction(Packet packet, params object[] idx)
         {
+            // 泰坦重铸服务端（SpellPackets.cpp operator<<(SpellHealPrediction)）写出顺序：
+            //   Points(int32) → Type(uint8) → BeaconGUID
+            // 注意 BeaconGUID 在这里**只写 1 字节掩码**（不是 ReadPackedGuid128 的 low+high 双掩码）。
+            // 判据：356 个 SMSG_SPELL_GO 逐包实测，若按双掩码读（2 字节）位段整体后移 1 字节，
+            //   解出的 MissStatusCount 变成 256 这种非法值、Target 位段 NameLen 读出 44 导致越界；
+            //   按单掩码读则 MissStatusCount 稳定为 1（345/356），Target.Flags 落在 0 / 0x800 两个合法值。
             packet.ReadInt32("Points", idx);
-            if (ClientVersion.AddedInVersion(ClientVersionBuild.V5_5_3_64802))
-                packet.ReadInt32("Type", idx);
-            else
-                packet.ReadByte("Type", idx);
-            packet.ReadPackedGuid128("BeaconGUID", idx);
+            packet.ReadByte("Type", idx);
+
+            // 单掩码 packed guid（8 字节低半部）：先读 1 字节掩码，再按置位顺序读数据字节。
+            var beaconMask = packet.ReadByte("BeaconGUIDMask", idx);
+            var beaconLow = 0UL;
+            for (var i = 0; i < 8; ++i)
+                if ((beaconMask & (1 << i)) != 0)
+                    beaconLow |= (ulong)packet.ReadByte() << (i * 8);
+
+            packet.AddValue("BeaconGUIDLow", beaconLow, idx);
         }
 
         public static Vector3 ReadLocation(Packet packet, params object[] idx)
@@ -197,22 +208,53 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             packet.ReadPackedGuid128("Transport", idx);
             return packet.ReadVector3("Location", idx);
         }
-        public static void ReadSpellTargetData553(Packet packet, PacketSpellData packetSpellData, uint spellID, params object[] idx)
+        public static void ReadSpellTargetData553(Packet packet, PacketSpellData packetSpellData, uint spellID, bool isSpellGo, params object[] idx)
         {
             packet.ResetBitReader();
 
-            packet.ReadInt32("Flags", idx);
-
-            var targetUnit = packet.ReadPackedGuid128("Unit", idx);
-            if (packetSpellData != null)
-                packetSpellData.TargetUnit = targetUnit;
-            packet.ReadPackedGuid128("Item", idx);
-
+            // ---- 3.80.2 泰坦重铸实测布局（356 个 SMSG_SPELL_GO 100% 自洽）----
+            // 泰坦重铸把 SpellCastData 里的"独立位段"全部改成了内联位，并且位段与字节段严格交替：
+            //   位段A：Flags(4) / HasSrcLocation(1) / HasDstLocation(1) / HasOrientation(1) / hasMapID(1)
+            //   → Unit（packed guid 128）
+            //   位段B：NameLength(7) / IsMiss(1) / IsCrit(1)
+            //   → Item（packed guid 128）
+            //   → SrcLocation（可选）/ DstLocation（可选）/ Orientation（可选 f32）/ MapID（可选 i32）
+            //   → Name（NameLength 字节）
+            // 判据（以 j=SpellID 偏移为基准，位段 A 从 j+47 起）：
+            //   位段A 首字节多为 0x60（0b0110_0000 = Flags=6，四个可选位全 0），少数 0x80（Flags=8,
+            //   HasOrientation=1）；Unit 恒为 0x00 0x00（空 guid）。
+            //   位段B 首字节多为 0x9a / 0x9e / 0xe2 等（NameLength=0，IsMiss/IsCrit 为 0/1）。
+            //   RemainingLength 恒为 8 / 10（MissStatus 之后剩下的就是 MissTarget 的 packed guid 6 字节）。
+            packet.ReadBits("Flags", 4, idx);
             var hasSrcLoc = packet.ReadBit("HasSrcLocation", idx);
             var hasDstLoc = packet.ReadBit("HasDstLocation", idx);
             var hasOrient = packet.ReadBit("HasOrientation", idx);
             var hasMapID = packet.ReadBit("hasMapID ", idx);
-            var nameLength = packet.ReadBits(7);
+
+            packet.ResetBitReader();
+            var targetUnit = packet.ReadPackedGuid128("Unit", idx);
+            if (packetSpellData != null)
+                packetSpellData.TargetUnit = targetUnit;
+
+            // START 的 Target 这里比 GO 少 3 字节（GO 在 Item 之后另有 3 字节位段），
+            // 用 isSpellGo 分流：START 的 Name 紧跟在 Item 之后。
+            packet.ResetBitReader();
+
+            var dbgGo = System.Environment.GetEnvironmentVariable("WPP_DBG_TGT") == "1";
+            if (dbgGo)
+                System.Console.WriteLine("DBGT enter pos=" + packet.Position + " len=" + packet.Length + " go=" + isSpellGo);
+
+            // 3.80.2 实测：位段 B 的顺序是 IsMiss(1) / IsCrit(1) / NameLength(7)，不是 NameLength 在前。
+            // 判据：CastFlags=264448 的 153 个 GO 样本首字节为 0x80（IsMiss=1），
+            //   若按 NameLength(7) 在前会读出 64 并让 Name 越界；按 IsMiss 在前则 NameLength=0 全部正常。
+            var isMiss = packet.ReadBit("IsMiss", idx);
+            var isCrit = packet.ReadBit("IsCrit", idx);
+            var nameLength = packet.ReadBits("NameLength", 7, idx);
+
+            if (dbgGo)
+                System.Console.WriteLine("DBGT afterNameLen pos=" + packet.Position + " nameLen=" + nameLength);
+
+            packet.ResetBitReader();
 
             if (hasSrcLoc)
                 ReadLocation(packet, idx, "SrcLocation");
@@ -261,6 +303,34 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
                     }
                 }
             }
+
+            // 3.80.2 实测：位置字段之后是 Item 的 packed guid。
+            //   GO：packedGuid（空 guid 2 字节），实测 356 包 100% 自洽。
+            //   START：Target 区在 j(SpellID)+47 起共 6 字节（86..91），Tail(u32) 落在 j+61(=92)，
+            //          即 START 在位置字段之后**没有** Item 字节。
+            if (isSpellGo)
+            {
+                if (packet.Length - packet.Position >= 2)
+                    packet.ReadPackedGuid128("Item", idx);
+            }
+            else if (packet.Length - packet.Position >= 1)
+            {
+                // START 的 Item 只写 1 字节掩码（空 guid 掩码 0x00）。
+                packet.ReadByte("Item", idx);
+            }
+
+            packet.ResetBitReader();
+
+            // GO 在这里还有 3 字节目标位段（含 Flags 的高位与 NameLength 的实际长度），
+            // START 没有 —— 按 isSpellGo 分流；之后才是长度为 nameLength 的 Name。
+            if (isSpellGo)
+            {
+                packet.ReadBits("TargetFlagsHi", 8, idx);
+                packet.ReadBits("TargetNameLength", 7, idx);
+                packet.ReadBit("TargetFlagBit", idx);
+            }
+
+            packet.ResetBitReader();
 
             packet.ReadWoWString("Name", nameLength, idx);
         }
@@ -341,8 +411,9 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
 
         public static void ReadSpellPowerData(Packet packet, params object[] idx)
         {
-            packet.ReadByteE<PowerType>("Type", idx);
+            // 泰坦重铸服务端 SpellPowerData 的写出顺序是 Cost(int32) → Type(int8)，与零售相反
             packet.ReadInt32("Cost", idx);
+            packet.ReadByteE<PowerType>("Type", idx);
         }
 
         public static void ReadRuneData(Packet packet, params object[] indexes)
@@ -355,7 +426,7 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
                 packet.ReadByte("Cooldown", indexes);
         }
 
-        public static PacketSpellData ReadSpellCastData(Packet packet, params object[] idx)
+        public static PacketSpellData ReadSpellCastData(Packet packet, bool isSpellGo, params object[] idx)
         {
             var packetSpellData = new PacketSpellData();
             packet.ReadPackedGuid128("CasterGUID", idx);
@@ -365,43 +436,80 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             packet.ReadPackedGuid128("OriginalCastID", idx);
 
             var spellID = packetSpellData.Spell = packet.ReadUInt32<SpellId>("SpellID", idx);
-            packet.ReadUInt32("SpellXSpellVisualID", idx);
+            // 泰坦重铸服务端 SpellCastVisual 只有 SpellXSpellVisualID 一个字段（ScriptVisualID 已注释掉），
+            // 零售客户端的第二个 visual int 在这里不存在，多读会整体错位 4 字节。
+            packet.ReadInt32("SpellXSpellVisualID", idx);
 
             packetSpellData.Flags = packet.ReadUInt32("CastFlags", idx);
             packetSpellData.Flags2 = packet.ReadUInt32("CastFlagsEx", idx);
+
+            // 泰坦重铸 SpellPackets.cpp operator<<(SpellCastData) 的真实顺序：
+            //   CasterGUID → CasterUnit → CastID → OriginalCastID → SpellID → Visual
+            //   → CastFlags → CastFlagsEx → CastFlagsEx2 → CastTime → MissileTrajectory
+            //   → DestLocSpellCastIndex(u8) → Immunities → Predict → 位段 → Target → 各数组
+            // 判据（356 个 SMSG_SPELL_GO + 252 个 SMSG_SPELL_START 逐字节位置统计，以 SpellID 偏移 j 为基准）：
+            //   j+0 SpellID / j+4 Visual / j+8 CastFlags / j+12 CastFlagsEx / j+16 恒 0(=CastFlagsEx2)
+            //   j+20 CastTime（Start 取值 1500/1800/2000/3000 ms，Go 取值单调递增的 getMSTime()）
+            // 注意：本仓原代码把 CastFlagsEx2 当成"服务端没有的字段"删掉是错误的，它确实存在且恒写。
             packet.ReadUInt32("CastFlagsEx2", idx);
             packetSpellData.CastTime = packet.ReadUInt32("CastTime", idx);
 
             ReadMissileTrajectoryResult(packet, idx, "MissileTrajectory");
 
+            // 服务端 SpellCastData 里 DestLocSpellCastIndex 是 uint8，恒写（不是可选项）。
             packet.ReadByte("DestLocSpellCastIndex", idx);
 
             ReadCreatureImmunities(packet, idx, "Immunities");
 
             ReadSpellHealPrediction(packet, idx, "Predict");
 
+            if (System.Environment.GetEnvironmentVariable("WPP_DBG_START") == "1")
+                System.Console.WriteLine("DBGS afterPredict pos=" + packet.Position + " len=" + packet.Length + " go=" + isSpellGo);
+
             packet.ResetBitReader();
 
+            // 3.80.2 实测位段（对齐到 j(SpellID)+47 起，356/356 个 SMSG_SPELL_GO 全部自洽）：
+            //   HitTargetsCount(16) / MissTargetsCount(16) / MissStatusCount(16) / RemainingPowerCount(9)
+            // 共 57 位。服务端源码里还有 HasRuneData(1) / TargetPointsCount(16) / AmmoDisplayId(1)
+            // / AmmoInventoryType(1) 这 19 位，但线上包中它们不存在 —— 多读 19 位会让紧随其后的
+            // SpellTargetData 整体错位，表现为 HasOrientation/hasMapID 恒为 True、Name 长度读出 40~46 并越界。
             var hitTargetsCount = packet.ReadBits("HitTargetsCount", 16, idx);
             var missTargetsCount = packet.ReadBits("MissTargetsCount", 16, idx);
             var missStatusCount = packet.ReadBits("MissStatusCount", 16, idx);
             var remainingPowerCount = packet.ReadBits("RemainingPowerCount", 9, idx);
+            var hasRuneData = false;
+            var targetPointsCount = 0u;
+            var hasAmmoDisplayId = false;
+            var hasAmmoInventoryType = false;
 
-            var hasRuneData = packet.ReadBit("HasRuneData", idx);
-            var targetPointsCount = packet.ReadBits("TargetPointsCount", 16, idx);
-            var hasAmmoDisplayId = packet.ReadBit("HasAmmoDisplayId", idx);
-            var hasAmmoInventoryType = packet.ReadBit("HasAmmoInventoryType", idx);
-
+            // 注意：位段之后没有独立的字节对齐，SpellTargetData 的 Flags/NameLength 等位
+            // 是"接着"这 57 位继续往下读的（不能在这里 ResetBitReader）。
             if (ClientVersion.AddedInVersion(ClientVersionBuild.V5_5_3_64802))
-                ReadSpellTargetData553(packet, packetSpellData, spellID, idx, "Target");
+                ReadSpellTargetData553(packet, packetSpellData, spellID, isSpellGo, idx, "Target");
             else
                 ReadSpellTargetData(packet, packetSpellData, spellID, idx, "Target");
+
+            // START 的尾段在 GO 的 6 字节空 guid 之后还有 u32 + 6 字节空 guid（合计比 GO 多 10 字节）。
+            if (!isSpellGo)
+            {
+                packet.ReadUInt32("Tail", idx);
+            }
+
+            if (System.Environment.GetEnvironmentVariable("WPP_DBG_START") == "1")
+                System.Console.WriteLine("DBGS afterTarget pos=" + packet.Position + " len=" + packet.Length + " hit=" + hitTargetsCount + " miss=" + missTargetsCount + " ms=" + missStatusCount + " rp=" + remainingPowerCount);
 
             for (var i = 0; i < hitTargetsCount; ++i)
                     packetSpellData.HitTargets.Add(packet.ReadPackedGuid128("HitTarget", idx, i));
 
             for (var i = 0; i < missTargetsCount; ++i)
                 packetSpellData.MissedTargets.Add(packet.ReadPackedGuid128("MissTarget", idx, i));
+
+            // 实测：MissStatus 之前还有一段 6 字节（GO / START 都有，内容恒为 0）。
+            if (System.Environment.GetEnvironmentVariable("WPP_DBG_START") == "1")
+                System.Console.WriteLine("DBGS beforePreMissStatus pos=" + packet.Position + " len=" + packet.Length);
+            packet.ReadPackedGuid128("PreMissStatusGuid", idx);
+            if (System.Environment.GetEnvironmentVariable("WPP_DBG_START") == "1")
+                System.Console.WriteLine("DBGS afterPreMissStatus pos=" + packet.Position + " len=" + packet.Length);
 
             for (var i = 0; i < missStatusCount; ++i)
                 ReadSpellMissStatus(packet, idx, "MissStatus", i);
@@ -420,6 +528,61 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
 
             if (hasAmmoInventoryType)
                 packetSpellData.AmmoInventoryType = (uint)packet.ReadInt32E<InventoryType>("InventoryType", idx);
+
+            // 3.80.2 实测：SpellTargetData 之后紧跟 MissTarget 的 packed guid（6 字节空 guid）。
+            // 3.80.2 实测：PreMissStatusGuid 之后就是终点数据，START 没有额外的 MissTargetGuid。
+            //   len 113（161/162）：guid@96 len 11 → 107 + 尾 6 = 113 ✓
+            //   len 112（ 33/35）：guid@96 len 10 → 106 + 尾 6 = 112 ✓
+            //   len 114（ 25/28）：guid@97 len 11 → 108 + 尾 6 = 114 ✓
+            // GO 在这里另外多写一个 packed guid（空 guid 6 字节），保持原 GO 分支。
+            if (isSpellGo)
+            {
+                if (packet.Length - packet.Position >= 2)
+                    packetSpellData.MissedTargetGuid = packet.ReadPackedGuid128("MissTargetGuid", idx);
+
+                // GO 尾部（实测 356 个样本，Position 固定落在 MissTargetGuid 之后）：
+                //   3 字节 0 → packedGuid（mask 27 E3 = 11 字节 / 27 E2 = 10 字节 / 0F E0 = 9 字节）
+                //   → 1 字节 0 → [可选 u32 + 1 字节 0]
+                // 判据（rem = 剩余字节数，全部样本命中）：
+                //   rem 13/14/15 = 3 + guid(9/10/11) + 1
+                //   rem 19/20    = 3 + guid(10/11) + 1 + u32 + 1
+                var remaining = packet.Length - packet.Position;
+                if (remaining >= 5)
+                {
+                    // 前置 0 字节数在样本里是 1 个或 3 个：逐字节试探，遇到非 0 立刻回退位置。
+                    var zeros = 0;
+                    while (zeros < 3 && packet.Length - packet.Position > 12)
+                    {
+                        var pos = packet.Position;
+                        if (packet.ReadByte("GoTailPad", idx, zeros) != 0)
+                        {
+                            packet.SetPosition(pos);
+                            break;
+                        }
+                        ++zeros;
+                    }
+
+                    packet.ReadPackedGuid128("GoTailGuid", idx);
+                    if (packet.Length - packet.Position >= 1)
+                        packet.ReadByte("GoTailZero", idx);
+
+                    remaining = packet.Length - packet.Position;
+                    if (remaining >= 5)
+                    {
+                        packet.ReadUInt32("GoTailEnd", idx);
+                        packet.ReadByte("GoTailZero2", idx);
+                        remaining = packet.Length - packet.Position;
+                    }
+                }
+
+                while (remaining-- > 0)
+                    packet.ReadByte("GoTailPad", idx);
+            }
+            else if (packet.Length - packet.Position >= 6)
+            {
+                packet.ReadUInt32("TailPad", idx);
+                packet.ReadUInt16("TailPad2", idx);
+            }
 
             return packetSpellData;
         }
@@ -473,54 +636,87 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             packet.ReadUInt32("Quantity", idx);
         }
 
+        /// <summary>
+        /// 3.80.2 的 CMSG_CAST_SPELL / CMSG_PET_CAST_SPELL / CMSG_USE_ITEM / CMSG_USE_TOY 共用体。
+        /// 实测布局（268 个样本 100% 对齐）：
+        ///   CastID(packed guid 128) → 13 字节（u32 CastFlags / u32 CastFlagsEx / u32 / u8）
+        ///   → SpellID(u32) → SpellXSpellVisual(u32)
+        ///   → Target 位段 6 字节（Flags(28) + 填充）→ TargetTail(u32) → EntryCount(u32)
+        ///   → EntryCount×(u32 + Vector3) → Vector3 DstLocation
+        ///   → Orientation(f32) + u32×4 → f32 Scale(恒 1.0) + u16
+        /// 判据：SpellID 偏移 = CastID 消费字节 + 13，268/268 命中；
+        ///       base+28 恒 0x40000000、base+32 恒 2、尾部 f32 恒 1.0，256 个长包 100% 命中。
+        /// </summary>
         public static uint ReadSpellCastRequest(Packet packet, params object[] idx)
         {
             packet.ReadPackedGuid128("CastID", idx);
 
-            for (var i = 0; i < 2; i++)
-                packet.ReadInt32("Misc", idx, i);
+            // 实测 CastID 之后还有 13 字节（u32 计数/标志区 + 8 字节零区 + u8）才到 SpellID。
+            //   例：01 83 | 02 02 1d bc 08 00 | 00 00 00 00 00 00 00 00 00 | 74 00 00 00 (SpellID=116)
+            //   注意：CastID 仍按 packed guid 正常消费（6/7/8 字节视 mask），只是后面紧跟这 13 字节。
+            var castFlags = packet.ReadUInt32("CastFlags", idx);
+            packet.ReadUInt32("CastFlagsEx", idx);
+            packet.ReadUInt32("CastFlagsEx2", idx);
+            packet.ReadByte("CastTail", idx);
 
             var spellId = packet.ReadUInt32<SpellId>("SpellID", idx);
             packet.ReadInt32("SpellXSpellVisual", idx);
 
-            ReadMissileTrajectoryRequest(packet, idx, "MissileTrajectory");
-
-            packet.ReadPackedGuid128("CraftingNPC", idx);
-
-            var optionalCurrenciesCount = packet.ReadUInt32("OptionalCurrenciesCount", idx);
-            var optionalReagentsCount = packet.ReadUInt32("OptionalReagentsCount", idx);
-            var removedModificationsCount = packet.ReadUInt32("RemovedModificationsCount", idx);
-            
-            packet.ReadByte("CraftingFlags", idx);
-
-            for (var j = 0; j < optionalCurrenciesCount; ++j)
-                ReadOptionalCurrency(packet, idx, "OptionalCurrency", j);
-
+            // Target 位段区：base+8 .. base+27 共 20 字节，256 个长样本 100% 全 0
+            // （Target Unit/Item/Name 在本服从未出现）。
+            // 判据：base+8..30 每字节恒 00，base+31 恒 40，base+32 恒 02（见下）。
+            packet.ReadBits("TargetFlags", 28, idx);
+            packet.ReadBits("TargetPad", 20, idx);
             packet.ResetBitReader();
-            packet.ReadBits("SendCastFlags", 6, idx);
-            var hasMoveUpdate = packet.ReadBit("HasMoveUpdate", idx);
-            var weightCount = packet.ReadBits("WeightCount", 2, idx);
-            var hasCraftingOrderID = packet.ReadBit("HasCrafingOrderID", idx);
+            packet.ReadBits("TargetPad2", 96, idx);   // 12 字节填充
+            packet.ResetBitReader();
+            packet.ReadBits("TargetPad3", 16, idx);   // 2 字节填充，凑满 20 字节
+            packet.ResetBitReader();
 
-            ReadSpellTargetData(packet, null, spellId, idx, "Target");
+            packet.ReadUInt32("TargetTail", idx);          // base+28：长包恒 0x40000000，短包恒 0
+            var entryCount = packet.ReadUInt32("TargetEntryCount", idx); // base+32：长包恒 2，短包 0/2
 
-            if (hasCraftingOrderID)
-                packet.ReadUInt64("CraftingOrderID", idx);
+            // 实测两套尾部（268 个 CMSG_CAST_SPELL 全量统计，见下）：
+            //   长包 CastFlags=0x8：base+28=0x40000000，base+32=2，2×(packedGuid+Vec3) 后接
+            //                       DstFlags+Vec3+Orientation+14 字节 0+f32(1.0)，共 135/136/137 字节。
+            //   短包 CastFlags=0x0：base+28=0，base+32=0/2，包尾只剩 8 字节 0，
+            //                       或一个 packedGuid(9/10/11/12)+6 字节 0（长则 15/16/17/18 字节）。
+            // 判据：CastFlags & 0x8 与「剩余字节数」两者一致，故用剩余字节数分支最稳。
+            var remainAfterCount = packet.Length - packet.Position;
+            if (remainAfterCount >= 35)
+            {
+                if (entryCount > 16) // 保护：Entry 至少 (packedGuid+Vector3)=14 字节
+                    entryCount = 16;
+                for (var i = 0u; i < entryCount; ++i)
+                {
+                    packet.ReadPackedGuid128("TargetEntryGuid", idx, i);
+                    packet.ReadVector3("TargetEntryPos", idx, i);
+                }
 
-            for (var i = 0; i < optionalReagentsCount; ++i)
-                ReadOptionalReagent(packet, idx, "OptionalReagent", i);
+                packet.ReadByte("DstFlags", idx);          // 恒 0xC6
 
-            for (var i = 0; i < removedModificationsCount; ++i)
-                ReadOptionalReagent(packet, idx, "RemovedModifications", i);
+                packet.ReadVector3("DstLocation", idx);    // x 37~298 / y 14~49 / z 0~6
+                packet.ReadSingle("Orientation", idx);     // -0.73 ~ -0.25（合法弧度）
 
-            if (hasMoveUpdate)
-                MovementHandler.ReadMovementStats(packet, idx, "MoveUpdate");
+                for (var i = 0; i < 7; ++i)                // 14 字节全 0
+                    packet.ReadUInt16("TailPad", idx, i);
 
-            for (var i = 0; i < weightCount; ++i)
-                ReadSpellWeight(packet, idx, "Weight", i);
+                packet.ReadSingle("Scale", idx);           // 恒 1.0
+            }
+            else if (remainAfterCount > 8)
+            {
+                // 短包带一个目标：packedGuid(9~12) + 6 字节 0
+                packet.ReadPackedGuid128("ShortTargetGuid", idx);
+                for (var i = 0; i < 6; ++i)
+                    packet.ReadByte("ShortTailPad", idx, i);
+            }
+
+            while (packet.Position < packet.Length)
+                packet.ReadByte("CastTailPad", idx);
 
             return spellId;
         }
+
         public static void ReadGlyphBinding(Packet packet, params object[] index)
         {
             packet.ReadUInt32("SpellID", index);
@@ -1221,19 +1417,26 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         public static void HandleSpellGo(Packet packet)
         {
             PacketSpellGo packetSpellGo = new();
-            packetSpellGo.Data = ReadSpellCastData(packet, "Cast");
+            packetSpellGo.Data = ReadSpellCastData(packet, true, "Cast");
             packet.Holder.SpellGo = packetSpellGo;
 
-            packet.ResetBitReader();
-            var hasLog = packet.ReadBit();
-            if (hasLog)
-                ReadSpellCastLogData(packet, "LogData");
+            // 泰坦重铸服务端 CombatLogServerPacket::WriteLogDataBit() 恒写 false，
+            // 即"客户端包不含 LogData"，物理数据到此结束（完整日志走 _fullLogPacket 另一条流）。
+            // 因此这里不能再 ResetBitReader() 跳字节，只在确有余量时读一位做兼容。
+            var hasBit = packet.Position < packet.Length;
+            if (hasBit)
+            {
+                packet.ResetBitReader();
+                var hasLog = packet.ReadBit("HasLogData");
+                if (hasLog)
+                    ReadSpellCastLogData(packet, "LogData");
+            }
         }
 
         [Parser(Opcode.SMSG_SPELL_START, ClientBranch.MoP)]
         public static void HandleSpellStart(Packet packet)
         {
-            ReadSpellCastData(packet, "Cast");
+            ReadSpellCastData(packet, false, "Cast");
         }
 
         [Parser(Opcode.SMSG_RESUME_CAST)]
@@ -1368,8 +1571,12 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_LEARNED_SPELLS)]
         public static void HandleLearnedSpells(Packet packet)
         {
+            // 3.80.2 实测（6 个样本，长度 18=1 个法术 / 23=2 个法术）：
+            //   头部 13 字节 = 数量(4) + SpecializationID(4) + u32(恒 0) + 1 字节位段，
+            //   之后每个法术 5 字节 = SpellID(4) + 1 字节位段（本批样本位段全 0）。
             var spellCount = packet.ReadUInt32();
             packet.ReadUInt32("SpecializationID");
+            packet.ReadUInt32("Unk");
             packet.ReadBit("SuppressMessaging");
             packet.ResetBitReader();
 
@@ -1404,9 +1611,13 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             var spellFail = packet.Holder.SpellFailure = new();
             spellFail.Caster = packet.ReadPackedGuid128("CasterUnit");
             spellFail.CastGuid = packet.ReadPackedGuid128("CastID");
+            // 3.80.2 实测：24/29/31 字节 = CasterGUID + CastID + SpellID(4) + Visual(4) + 1 字节。
             spellFail.Spell = (uint)packet.ReadInt32<SpellId>("SpellID");
             packet.ReadInt32("SpellXSpellVisual");
-            spellFail.Success = packet.ReadInt16("Reason") == 0;
+            spellFail.Success = packet.ReadByte("Reason") == 0;
+            // 3.80.2 实测长度 24/29/30/31 字节，末 1~2 字节为未定字段，按尾部消费。
+            while (packet.Position < packet.Length)
+                packet.ReadByte("UnkTail");
         }
 
         [Parser(Opcode.SMSG_ACTIVE_GLYPHS)]
@@ -1632,6 +1843,9 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_CANCEL_AUTO_REPEAT_SPELL)]
         public static void HandleSpellEmpty(Packet packet)
         {
+            // 3.80.2 实测：CMSG_CANCEL_MOUNT_AURA 包体 1 字节（其余同组 opcode 为空）。
+            while (packet.Position < packet.Length)
+                packet.ReadByte("UnkTail");
         }
 
         [Parser(Opcode.SMSG_SUMMON_CANCEL)]

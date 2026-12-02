@@ -500,8 +500,11 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_QUERY_BATTLE_PET_NAME)]
         public static void HandleBattlePetQuery(Packet packet)
         {
+            // 3.80.2 实测：15/16 字节 = PetNumber(u32) + packedGuid，guid 恰好吃到包尾（7/7 样本）。
+            //   16 字节：87 0E 00 00 | 27 E7(mask 12 字节) → 4+12=16
+            //   15 字节：D8 0E 00 00 | 27 E6(mask 11 字节) → 4+11=15
+            packet.ReadUInt32("PetNumber");
             packet.ReadPackedGuid128("BattlePetID");
-            packet.ReadPackedGuid128("UnitGUID");
         }
 
         [Parser(Opcode.CMSG_BATTLE_PET_MODIFY_NAME)]

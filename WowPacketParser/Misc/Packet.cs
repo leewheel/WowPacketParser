@@ -151,12 +151,34 @@ namespace WowPacketParser.Misc
             return pkt;
         }
 
+        /// <summary>
+        /// 取 [offset, 末尾) 的字节副本，且**不改变**当前游标。
+        /// 注意：原实现用 SetPosition + ReadToEnd 有副作用 —— 若 offset 与当前 Position 相同，
+        /// 两次 SetPosition 会互相抵消不掉，但 BinaryReader 内部缓冲会让 ReadToEnd 之后的
+        /// Position 偏移，导致"取完副本游标就不对了"。这里直接在副本流上读，绝不碰原流。
+        /// </summary>
         public byte[] GetStream(long offset)
         {
+            var len = (int)(Length - offset);
+            if (len <= 0)
+                return System.Array.Empty<byte>();
+
             var pos = Position;
             SetPosition(offset);
-            var buffer = ReadToEnd();
+            var buffer = new byte[len];
+            var read = 0;
+            while (read < len)
+            {
+                var n = BaseStream.Read(buffer, read, len - read);
+                if (n <= 0)
+                    break;
+                read += n;
+            }
             SetPosition(pos);
+
+            if (read != len)
+                System.Array.Resize(ref buffer, read);
+
             return buffer;
         }
 

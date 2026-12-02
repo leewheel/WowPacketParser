@@ -3498,6 +3498,11 @@
         SMSG_SET_LOOT_METHOD_FAILED,
         SMSG_SET_MAX_WEEKLY_QUANTITY,
         SMSG_SET_MELEE_ANIM_KIT, // 4.x
+        // By leewheel 3.80.2 泰坦重铸实测补充（权威表未登记、线上确实存在）
+        CMSG_SET_MAX_WEEKLY_QUANTITY,   // 0x3E00C8 —— SMSG_SET_MAX_WEEKLY_QUANTITY 的镜像回报
+        SMSG_SET_MAX_WEEKLY_QUANTITY_3_80_2, // 0x4600C0 —— 双 GUID + 0x3C + uint8 的伴生包
+        CMSG_LOOT_GONE,                 // 0x3E00CA —— 纯 packedguid128，拾取完成后通知移除
+        // End By leewheel
         SMSG_SET_MOVEMENT_ANIM_KIT, // 4.x
         SMSG_SET_PCT_SPELL_MODIFIER,
         SMSG_SET_PCT_SPELL_PVP_MODIFIER,

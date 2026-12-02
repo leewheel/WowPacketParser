@@ -63,9 +63,35 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_LOOT_REMOVED)]
         public static void HandleLootRemoved(Packet packet)
         {
+            // 3.80.2 泰坦重铸实测（50 个样本 100% 对齐）：
+            //   Owner(packedGuid) → LootObj(packedGuid)
+            //   → 16 字节头（u8 0x11 / u8 Type / u16 0x0200 / u32 / u32 / u32）
+            //   → 1 字节标记（恒 0x80） → N × 21 字节项
+            // 判据：rest(两个 guid 之后的字节数) 恒满足 rest = 17 + 21N，
+            //   N=0/1/2/3/4 分别对应 rest=17/38/59/80/101，50/50 命中。
             packet.ReadPackedGuid128("Owner");
             packet.ReadPackedGuid128("LootObj");
+
             packet.ReadByte("LootListId");
+            packet.ReadByte("Type");
+            packet.ReadUInt16("Flags");
+            packet.ReadUInt32("Unk1");
+            packet.ReadUInt32("Unk2");
+            packet.ReadUInt32("Unk3");
+
+            packet.ReadByte("Marker");   // 恒 0x80
+
+            var entryCount = (packet.Length - packet.Position) / 21;
+            for (var i = 0; i < entryCount; ++i)
+            {
+                packet.ReadByte("EntryMarker", i);     // 恒 0x20
+                packet.ReadUInt16("EntryValue", i);    // 变值（0x03xx / 0x05xx 等）
+                packet.ReadUInt64("EntryZero", i);
+                packet.ReadUInt32("EntryZero2", i);
+                packet.ReadByte("EntrySlot", i);       // 1 / 2
+                packet.ReadByte("EntryPad", i);        // 0
+                packet.ReadUInt32("EntryIndex", i);    // 1 / 2 / 3 ...
+            }
         }
 
         [Parser(Opcode.SMSG_COIN_REMOVED)]
@@ -77,7 +103,9 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_AE_LOOT_TARGETS)]
         public static void HandleClientAELootTargets(Packet packet)
         {
-            packet.ReadUInt32("Count");
+            // 3.80.2 泰坦重铸实测：包体恒 9 字节 = packedGuid（mask 27 E0 = 8 字节），没有 Count(u32)。
+            // 判据：42/42 个样本首两字节均为 27 E0，其后 7 字节为 guid 数据。
+            packet.ReadPackedGuid128("TargetGUID");
         }
 
         [Parser(Opcode.SMSG_LOOT_RELEASE)]
@@ -99,18 +127,14 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_START_LOOT_ROLL)]
         public static void HandleLootStartRoll(Packet packet)
         {
-            packet.ReadPackedGuid128("LootObj");
-            packet.ReadInt32<MapId>("MapID");
-            packet.ReadUInt32("RollTime");
+            // 3.80.2 泰坦重铸实测：包体恒 17 字节（42/42 样本）：
+            //   Count(u32) → Unk(u32) → 2 个 f32（第二个为合理坐标量级）→ u8
+            // 判据：首 8 字节在全部样本为 02 00 00 00 00 00 00 00，末字节恒 0x80。
+            packet.ReadUInt32("LootListID");
+            packet.ReadUInt32("Unk");
+            packet.ReadSingle("Value1");
+            packet.ReadSingle("Value2");
             packet.ReadByte("ValidRolls");
-
-            for (var i = 0; i < 3; i++)
-                packet.ReadUInt32E<LootRollIneligibilityReason>("LootRollIneligibleReason");
-
-            packet.ReadByteE<LootMethod>("Method");
-
-            packet.ReadInt32("DungeonEncounterID");
-            ReadLootItem(packet, "LootItem");
         }
 
         [Parser(Opcode.SMSG_LOOT_ROLL)]
@@ -248,9 +272,8 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_LOOT_ROLL)]
         public static void HandleLootRoll(Packet packet)
         {
+            // 3.80.2 实测：包体就是一个 packedGuid（10/11 字节，49/49 样本）。
             packet.ReadPackedGuid128("LootObj");
-            packet.ReadByte("LootListID");
-            packet.ReadByteE<LootRollType>("RollType");
         }
 
         [Parser(Opcode.CMSG_OPT_OUT_OF_LOOT)]

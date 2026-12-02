@@ -1884,7 +1884,7 @@ namespace WowPacketParser.Misc
                 case ClientVersionBuild.V3_80_2_69137:
                 // 国服 MoP 5.5.4.70579 — 实测 opcode 布局与 3.80.x 相同，复用 V3_80_2_69137 模块
                 case ClientVersionBuild.V5_5_4_70579:
-                // 国服经典服 3.80.2 后续 build — 同样复用 V3_80_2_69137 模块
+                // 国服经典服 3.80.2 后续 build — 复用 V3_80_2_69137 模块
                 case ClientVersionBuild.V3_80_2_70522:
                     return ClientVersionBuild.V3_80_2_69137;
                 case ClientVersionBuild.BattleNetV37165:
@@ -1897,6 +1897,41 @@ namespace WowPacketParser.Misc
         }
 
         public static ClientVersionBuild VersionDefiningBuild => GetVersionDefiningBuild(Build);
+
+        /// <summary>
+        /// 与运行时一致的模块解析链：[VersionDefiningBuild, fallback1, fallback2, ...]。
+        /// 供定标工具等需要"按真实优先级调用 handler"的场景复用。
+        /// 注意：FallbackVersionDefiningBuild 只描述"上一版"链，而实际加载顺序是
+        /// 先压 fallback 链、最后再加载 VersionDefiningBuild 模块（覆盖同名 opcode），
+        /// 因此这里返回的顺序就是真实生效顺序。
+        /// </summary>
+        public static IEnumerable<ClientVersionBuild> ParserModuleChain
+        {
+            get
+            {
+                if (LoadedModuleChain.Count > 0)
+                    return LoadedModuleChain;
+
+                var list = new List<ClientVersionBuild>();
+                var vdb = VersionDefiningBuild;
+                list.Add(vdb);
+                var cur = FallbackVersionDefiningBuild(vdb, vdb);
+                while (cur != ClientVersionBuild.Zero)
+                {
+                    list.Add(cur);
+                    var next = FallbackVersionDefiningBuild(cur, vdb);
+                    if (next == cur)
+                        break;
+                    cur = next;
+                }
+                return list;
+            }
+        }
+
+        /// <summary>
+        /// 实际加载的模块 dll 列表（按加载先后，后者覆盖前者）。
+        /// </summary>
+        public static IReadOnlyList<ClientVersionBuild> LoadedModuleChain { get; private set; } = Array.Empty<ClientVersionBuild>();
 
         public static ClientVersionBuild FallbackVersionDefiningBuild(ClientVersionBuild definingBuild, ClientVersionBuild originalDefiningBuild)
         {
@@ -1969,6 +2004,7 @@ namespace WowPacketParser.Misc
             // V5_5_0_61735 作为国际服 MoP 模块保留 fallback 能力
             if (definingBuild == ClientVersionBuild.V5_5_0_61735)
                 return true;
+
 
             if (IsCataClientVersionBuild(definingBuild))
                 return false;
@@ -2076,6 +2112,9 @@ namespace WowPacketParser.Misc
             Build = version;
             _branch = GetBranch(version);
 
+            // 全量重建 opcode 字典（含 名称字典）。
+            // 原实现漏了名称字典重建：ServerNameDict/ClientNameDict 一旦以初始 build 建好就永不刷新，
+            // 导致后续换 build 后 GetOpcodeName() 拿不到名字（实测 70522 的 opcode 名字全部丢失）。
             Opcodes.InitializeOpcodeDictionary();
 
             if (Opcodes.GetOpcodeDefiningBuild(prevBuild) != Opcodes.GetOpcodeDefiningBuild(Build) || prevBuild == ClientVersionBuild.Zero)
@@ -2085,6 +2124,7 @@ namespace WowPacketParser.Misc
                 UpdateFields.ResetUFDictionaries();
 
                 ClientVersionBuild tmpFallback = FallbackVersionDefiningBuild(VersionDefiningBuild, VersionDefiningBuild);
+                var loadedChain = new List<ClientVersionBuild>();
 
                 if (HasFallback(version))
                 {
@@ -2100,6 +2140,7 @@ namespace WowPacketParser.Misc
                             Trace.WriteLine($"Loading module WowPacketParserModule.{tmpFallback}.dll (fallback)");
 
                             Handler.LoadHandlers(asm, tmpFallback);
+                            loadedChain.Add(tmpFallback);
                             // Forever(1.60.1) 等模块无自带 UpdateFieldsHandler，Create 阶段依赖 fallback 模块的
                             // UpdateFieldsHandlerBase 子类；不注册会导致 UpdateFields.GetHandler() 返回 null → NRE
                             UpdateFields.LoadUFHandlers(asm, tmpFallback);
@@ -2118,6 +2159,12 @@ namespace WowPacketParser.Misc
 
                     HotfixStoreMgr.LoadStores(asm);
                     Handler.LoadHandlers(asm, VersionDefiningBuild);
+                    loadedChain.Add(VersionDefiningBuild);
+                    // 后加载的模块覆盖先加载的：反转后链首 = 最高优先级（与 Handler.LoadHandlersInto 的跳过语义一致）
+                    loadedChain.Reverse();
+                    LoadedModuleChain = loadedChain;
+                    if (Environment.GetEnvironmentVariable("WPP_DIAG_MODULES") == "1")
+                        Console.Error.WriteLine("MODCHAIN " + string.Join(" > ", loadedChain.Select(b => b.ToString())));
                     BattlenetHandler.LoadBattlenetHandlers(asm);
 
                     // This is a huge hack to handle the abnormal situation that appeared with builds 6.0 and 6.1 having mostly the same packet structures

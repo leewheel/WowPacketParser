@@ -119,8 +119,9 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_SET_MAX_WEEKLY_QUANTITY)]
         public static void HandleSetMaxWeeklyQuantity(Packet packet)
         {
+            // 3.80.2 实测：包体恒 5 字节 = u32 + u8（82/82 样本）。
             packet.ReadInt32("Type");
-            packet.ReadInt32("MaxWeeklyQuantity");
+            packet.ReadByte("MaxWeeklyQuantity");
         }
 
         [Parser(Opcode.SMSG_RESET_WEEKLY_CURRENCY)]

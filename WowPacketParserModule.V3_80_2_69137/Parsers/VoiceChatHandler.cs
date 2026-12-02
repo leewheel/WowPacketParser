@@ -15,6 +15,9 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_VOICE_CHAT_LOGIN)]
         public static void HandleVoiceChatZero(Packet packet)
         {
+            // 3.80.2 实测：8 字节（01 00 00 00 70 70 41 00）。
+            while (packet.Position < packet.Length)
+                packet.ReadByte("UnkTail");
         }
     }
 }

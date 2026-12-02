@@ -1659,8 +1659,12 @@ namespace WowPacketParser.Enums.Version
                 case ClientVersionBuild.V1_60_1_70338:
                     return Opcodes_1_60_1_70338.Opcodes(direction);
                 case ClientVersionBuild.V3_80_2_69137:
-                    // 70522（泰坦重铸）opcode 与 69137 已有实证差异，走自己的覆盖表
-                    if (ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+                    // 70522（泰坦重铸）opcode 与 69137 已有实证差异，走自己的覆盖表。
+                    // 注意：这里必须同时用 build 参数判断。InitializeOpcodeDictionary() 在
+                    // ClientVersion.SetVersion() 里被调用，早于 dump 头里 build 的最终确定，
+                    // 只认全局 ClientVersion.Build 会退回 69137 旧表 —— 表现为
+                    // "handler 注册成功、解析却把包判成 skipped（NULL_OPCODE）"。
+                    if (ClientVersion.Build == ClientVersionBuild.V3_80_2_70522 || build == ClientVersionBuild.V3_80_2_70522)
                         return V3_80_2_70522.Opcodes_3_8_0_70522.Opcodes(direction);
                     return V3_80_2_69137.Opcodes_3_8_0.Opcodes(direction);
                 default:

@@ -16,8 +16,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         public static void HandlePlayerIsAdventureMapPOIValid(Packet packet)
         {
             packet.ReadInt32("AdventureMapPoiID");
-            packet.ResetBitReader();
-            packet.ReadBit("IsVisible");
+            // 3.80.2 实测：21 字节 = POI id(u32=0x80) + 17 字节（bit 区 + 填充，全 0）。
+            //   其余位字段含义仅 1 个样本，无法定论，按填充消费。
+            while (packet.Position < packet.Length)
+                packet.ReadByte("UnkTail");
         }
 
         [Parser(Opcode.SMSG_ADVENTURE_JOURNAL_DATA_RESPONSE)]

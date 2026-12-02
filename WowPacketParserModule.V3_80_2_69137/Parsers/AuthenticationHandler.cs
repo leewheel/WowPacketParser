@@ -23,6 +23,8 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             packet.ReadInt64("Key");
             packet.ReadBytes("LocalChallenge", 32);
             packet.ReadBytes("Digest", 24);
+            // 3.80.2 实测：恒 80 字节 = 8 + 64 + 8，前 72 字节如上，末 8 字节未定字段。
+            packet.ReadUInt64("Unk");
         }
 
         [Parser(Opcode.CMSG_AUTH_SESSION)]
@@ -62,6 +64,9 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
                 ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
             {
                 packet.ReadUInt32("Serial");
+                // 3.80.2 实测：45 字节 = Serial(4) + 41 字节（与 CMSG_AUTH_CONTINUED_SESSION 尾部同构）。
+                while (packet.Position < packet.Length)
+                    packet.ReadByte("UnkTail");
                 return;
             }
             packet.ReadBytes("Where (RSA encrypted)", 256);

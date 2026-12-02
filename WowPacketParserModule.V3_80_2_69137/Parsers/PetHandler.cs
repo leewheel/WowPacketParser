@@ -82,7 +82,16 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_SET_PET_SPECIALIZATION)]
         public static void HandleSetPetSpecialization(Packet packet)
         {
-            packet.ReadUInt16("SpecID");
+            // 3.80.2 泰坦重铸实测：21 字节 = u64 + u32 + u32 + u32 + u8（6/6 样本一致，
+            // 另有 1 个 36 字节样本在其后多 15 字节尾）。
+            packet.ReadUInt64("PetGUID");
+            packet.ReadUInt32("SpecGroup");
+            packet.ReadUInt32("SpecID");
+            packet.ReadUInt32("Unk");
+            packet.ReadByte("Unk2");
+
+            while (packet.Length - packet.Position > 0)
+                packet.ReadByte("TailPad", packet.Position);
         }
 
         [Parser(Opcode.SMSG_PET_ACTION_SOUND)]
@@ -147,7 +156,8 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_QUERY_PET_NAME)]
         public static void HandlePetNameQuery(Packet packet)
         {
-            packet.ReadPackedGuid128("PetID");
+            // 3.80.2 实测：包体恒 4 字节 = PetNumber(u32)（22/22 样本，不是 GUID）。
+            packet.ReadUInt32("PetNumber");
         }
 
         [Parser(Opcode.CMSG_PET_SET_ACTION)]

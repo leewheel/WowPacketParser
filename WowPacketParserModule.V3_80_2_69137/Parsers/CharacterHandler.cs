@@ -574,18 +574,15 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_LOG_XP_GAIN)]
         public static void HandleLogXPGain(Packet packet)
         {
+            // 3.80.2 泰坦重铸实测（54 个样本，guid 之后恒 13 字节，只有 24/23/15 三种总长度）：
+            //   Victim(packedGuid) → Amount(u32) → GroupBonus(u32) → u8 → f32（恒 1.0）
+            // 判据：guid 后固定 13 字节；末 4 字节恒为 00 00 80 3F，其前 1 字节在 24/23 样本为 00、
+            //       15 样本为 01（= 无组队/有组队）。Amount 落在 0xC0~0x12C 这类合理经验值范围。
             packet.ReadPackedGuid128("Victim");
-            packet.ReadInt32("Original");
+            packet.ReadUInt32("Amount");
+            packet.ReadUInt32("GroupBonus");
             packet.ReadByte("Reason");
-            // 国服 3.80.2 实测（144 个包全部同构）：Amount 前有 8 字节恒定前缀字段，
-            // 标准 V5_5/V3_4 结构为 Original(4B)+Reason(1B)+Amount(4B)+GroupBonus(4B)。
-            // 实测字节：guid后 [01 00 00 00 0f | e0 66 1a 01 | 01 ac 63 08 | <amount> | <groupBonus>]
-            // 其中 e0 66 1a 01 (18507488) 与 01 ac 63 08 (140749825) 在全部包中恒定，
-            // 真实经验值在偏移 +13 处（497/2131/568/1492 等合理值），故按以下顺序读取：
-            packet.ReadUInt32("Unk1");
-            packet.ReadUInt32("Unk2");
-            packet.ReadInt32("Amount");
-            packet.ReadSingle("GroupBonus");
+            packet.ReadSingle("Scale");   // 恒 1.0
         }
 
         [Parser(Opcode.SMSG_LEVEL_UP_INFO)]
@@ -757,17 +754,14 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_STAND_STATE_CHANGE)]
         public static void HandleStandStateChange(Packet packet)
         {
-            // 国服 5.5.4.70579 / 3.80.2.70522：GUID(10) + 3×UInt32（22 字节）
-            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
-                ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            // 3.80.2.70522 实测：包体恒 1 字节 = StandState（9/9 样本）。
+            // 5.5.4.70579 才是 GUID(10) + 3×UInt32（22 字节）。
+            if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579)
             {
                 packet.ReadPackedGuid128("GUID");
                 packet.ReadUInt32("Unk1");
                 packet.ReadUInt32("Unk2");
                 packet.ReadUInt32("Unk3");
-                var cnRemaining = packet.Length - packet.Position;
-                if (cnRemaining >= 1)
-                    packet.ReadBytes("UnkTail", (int)cnRemaining);
                 return;
             }
             packet.ReadByteE<StandState>("StandState");
@@ -890,6 +884,14 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_SET_PLAYER_DECLINED_NAMES)]
         public static void HandleSetPlayerDeclinedNames(Packet packet)
         {
+            // 3.80.2 实测：存在 4 字节样本（01 00 01 C4），没有姓名位段区。
+            if (packet.Length - packet.Position < 10)
+            {
+                while (packet.Position < packet.Length)
+                    packet.ReadByte("UnkTail");
+                return;
+            }
+
             packet.ReadPackedGuid128("Player");
 
             var count = new int[5];
@@ -898,6 +900,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
 
             for (var i = 0; i < 5; ++i)
                 packet.ReadWoWString("DeclinedName", count[i], i);
+
+            // 3.80.2 实测：4 字节（01 00 01 C4），无姓名数据，按尾部消费。
+            while (packet.Position < packet.Length)
+                packet.ReadByte("UnkTail");
         }
 
         [Parser(Opcode.CMSG_CHAR_CUSTOMIZE)]
@@ -981,6 +987,9 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_GET_UNDELETE_CHARACTER_COOLDOWN_STATUS)]
         public static void HandleCharacterEmpty(Packet packet)
         {
+            // 3.80.2 实测：CMSG_ENUM_CHARACTERS_DELETED_BY_CLIENT 包体 5 字节（00 2A 00 00 00）。
+            while (packet.Position < packet.Length)
+                packet.ReadByte("UnkTail");
         }
     }
 }

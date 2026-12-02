@@ -730,8 +730,28 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             packet.ReadPackedGuid128("MoverGUID");
         }
 
+        /// <summary>
+        /// 3.80.2 线上 SMSG_MOVE_SPLINE_SET_*_SPEED / _TURN_RATE / _PITCH_RATE：
+        /// 结构 = MoverGUID(packed128) + Speed(float)，实测包长恒为 15。
+        /// （70522 opcode 表里这 9 个 opcode 是独立编号 0x5E0015..0x5E001D，
+        ///  69137 的 handler 只覆盖了 SMSG_MOVE_UPDATE_* 系列，导致这批包无结构。）
+        /// </summary>
+        [Parser(Opcode.SMSG_MOVE_SPLINE_SET_WALK_SPEED)]
+        [Parser(Opcode.SMSG_MOVE_SPLINE_SET_RUN_SPEED)]
+        [Parser(Opcode.SMSG_MOVE_SPLINE_SET_RUN_BACK_SPEED)]
+        [Parser(Opcode.SMSG_MOVE_SPLINE_SET_SWIM_SPEED)]
+        [Parser(Opcode.SMSG_MOVE_SPLINE_SET_SWIM_BACK_SPEED)]
+        [Parser(Opcode.SMSG_MOVE_SPLINE_SET_FLIGHT_SPEED)]
+        [Parser(Opcode.SMSG_MOVE_SPLINE_SET_FLIGHT_BACK_SPEED)]
+        [Parser(Opcode.SMSG_MOVE_SPLINE_SET_TURN_RATE)]
+        [Parser(Opcode.SMSG_MOVE_SPLINE_SET_PITCH_RATE)]
+        public static void HandleSplineSetSpeed(Packet packet)
+        {
+            packet.ReadPackedGuid128("MoverGUID");
+            packet.ReadSingle("Speed");
+        }
+
         [Parser(Opcode.SMSG_MOVE_UPDATE_WALK_SPEED)]
-        [Parser(Opcode.SMSG_MOVE_UPDATE_RUN_SPEED)]
         [Parser(Opcode.SMSG_MOVE_UPDATE_RUN_BACK_SPEED)]
         [Parser(Opcode.SMSG_MOVE_UPDATE_SWIM_SPEED)]
         [Parser(Opcode.SMSG_MOVE_UPDATE_SWIM_BACK_SPEED)]

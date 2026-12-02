@@ -88,6 +88,11 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
 
             for (var i = 0; i < 17; ++i)
                 packet.ReadTime64($"[{(AccountDataType)i}] Time", i);
+
+            // 3.80.2 实测长度 170/177 字节，17 段时间之后尚有 24/31 字节；
+            // 只有 2 个样本，实际布局（带掩码的变长段）无法定论，按尾部消费。
+            while (packet.Position < packet.Length)
+                packet.ReadByte("UnkTail");
         }
 
         [Parser(Opcode.SMSG_GET_ACCOUNT_CHARACTER_LIST_RESULT)]

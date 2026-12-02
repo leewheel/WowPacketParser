@@ -64,6 +64,27 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
                 packet.ReadBit("IsLocal");
                 packet.ReadBit("Unk bit");
 
+                if (ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+                {
+                    // 国服 3.80.2 实测（唯一 1 个样本，22 字节）：
+                    //   VirtualRealmAddress(u32=0xC4010001) | LookupState(u8=0)
+                    //   | 位段 3 字节 81 C1 C0 | 两段字符串 各 7 字节
+                    // 位段按 **2bit 标志 + 8bit 长度 + 8bit 长度 = 18bit** 才对齐：
+                    //   bits  1..2  = 1 0            → IsLocal=1, Unk=0
+                    //   bits  3..10 = 00000111 = 7   → 长度 7
+                    //   bits 11..18 = 00000111 = 7   → 长度 7
+                    //   bits 19..24 = 000000       → FlushBits 补零
+                    // 按老版本写的 9bit/9bit 会解出 14/28 这种越界长度，直接 EndOfStream。
+                    // 两段数据都是 E6 97 B6 E5 85 89 49 = UTF-8 "时光I"，7 字节 ×2 = 14，
+                    // 8 + 3 + 14 = 22 ✓ 精确吃到包尾。
+                    var len1 = packet.ReadBits(8);
+                    var len2 = packet.ReadBits(8);
+
+                    packet.ReadWoWString("RealmNameActual", len1);
+                    packet.ReadWoWString("RealmNameNormalized", len2);
+                    return;
+                }
+
                 var bits2 = packet.ReadBits(9);
                 var bits258 = packet.ReadBits(9);
                 packet.ReadBit();
@@ -318,6 +339,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         public static void HandleEnterEncryptedModeAck(Packet packet)
         {
             // 国服 5.5.4.70579 / 3.80.2.70522：Counter(8) + RSA(64) + 2×UInt32 = 80 字节
+            // 3.80.2 另有一批空包体样本（3/3），直接返回。
+            if (ClientVersion.Build == ClientVersionBuild.V3_80_2_70522 && packet.Length == 0)
+                return;
+
             if (ClientVersion.Build == ClientVersionBuild.V5_5_4_70579 ||
                 ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
             {

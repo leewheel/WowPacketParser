@@ -540,7 +540,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_PETITION_ALREADY_SIGNED)]
         public static void HandlePetitionAlreadySigned(Packet packet)
         {
-            packet.ReadPackedGuid128("SignerGUID");
+            // 3.80.2 泰坦重铸实测：包体恒 5 字节全 0（83/83），没有 SignerGUID。
+            // 判据：所有样本均为 00 00 00 00 00。
+            packet.ReadUInt32("Unk");
+            packet.ReadByte("Unk2");
         }
 
         [Parser(Opcode.SMSG_PETITION_RENAME_GUILD_RESPONSE)]

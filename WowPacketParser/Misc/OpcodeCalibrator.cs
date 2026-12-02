@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Text;
 using WowPacketParser.Enums;
 using WowPacketParser.Parsing;
+using WowPacketParser.Store;
 
 namespace WowPacketParser.Misc
 {
@@ -78,25 +79,31 @@ namespace WowPacketParser.Misc
                 foreach (var r in results)
                 {
                     var pass = 0;
+                    var ok = true;
                     var fields = 0;
                     foreach (var payload in s.Payloads)
                     {
                         if (!TryParse(r.Method, payload, s.Opcode, s.Direction, out var f))
+                        {
+                            ok = false;
                             break; // first failure is enough
+                        }
                         pass++;
                         fields = f;
                     }
 
-                    if (pass > 0)
+                    if (ok)
                         scored.Add((r.Names.OrderBy(n => n).First(), pass, fields, r.Names.Count));
                 }
 
                 var best = scored.OrderByDescending(x => x.Pass).ThenByDescending(x => x.Fields).ToList();
-                foreach (var e in best.Take(8))
+                if (best.Count > 8)
+                    best = best.Take(8).ToList();
+                foreach (var e in best)
                     sb.AppendLine($"    pass={e.Pass}/{s.Payloads.Count} fields={e.Fields} aliases={e.Ambiguous} {e.Name}");
                 sb.AppendLine();
-                if (index % 25 == 0)
-                    File.WriteAllText(outPath, sb.ToString(), new UTF8Encoding(false));
+                // 每处理完一个 opcode 就落盘：进程被外部信号打断时也能留下完整结果
+                File.WriteAllText(outPath, sb.ToString(), new UTF8Encoding(false));
             }
 
             File.WriteAllText(outPath, sb.ToString(), new UTF8Encoding(false));
@@ -112,7 +119,8 @@ namespace WowPacketParser.Misc
                 using var packet = new Packet(payload, opcode, DateTime.UtcNow, dir, 0, writer, "calibrate");
                 method.Invoke(null, new object[] { packet });
 
-                if (packet.Length == 0 || packet.Position != packet.Length)
+                // 定标只统计"能否恰好读完"，零长度包（如 SMSG_MULTIPLE_PACKETS 的 4 字节外壳）同样算数
+                if (packet.Position != packet.Length)
                     return false;
 
                 fields = writer.ToString().Split('\n').Length - 1;
@@ -125,6 +133,7 @@ namespace WowPacketParser.Misc
             finally
             {
                 writer.Clear();
+                Storage.ClearContainers();
             }
         }
 
@@ -133,12 +142,31 @@ namespace WowPacketParser.Misc
             var map = new Dictionary<Opcode, MethodInfo>();
 
             var dir = AppContext.BaseDirectory;
-            var assemblies = new List<Assembly>();
-            foreach (var file in Directory.GetFiles(dir, "WowPacketParserModule.*.dll"))
+
+            // 与运行时顺序一致：ClientVersion.LoadedModuleChain 是按真实加载先后排的（被覆盖的在前），
+            // 这里先按它排好，再补上目录里其余模块（低优先级垫底），最后是同名覆盖规则 —— 后写者胜。
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var ordered = new List<Assembly>();
+
+            foreach (var b in ClientVersion.ParserModuleChain)
             {
-                try { assemblies.Add(Assembly.LoadFrom(file)); }
-                catch { /* mixed runtimes, ignore */ }
+                var file = Path.Combine(dir, "Parsers", $"WowPacketParserModule.{b}.dll");
+                if (!File.Exists(file) || !seen.Add(b.ToString()))
+                    continue;
+                try { ordered.Add(Assembly.LoadFrom(file)); }
+                catch { }
             }
+
+            foreach (var file in Directory.GetFiles(Path.Combine(dir, "Parsers"), "WowPacketParserModule.*.dll"))
+            {
+                var name = Path.GetFileNameWithoutExtension(file).Replace("WowPacketParserModule.", "");
+                if (!seen.Add(name))
+                    continue;
+                try { ordered.Add(Assembly.LoadFrom(file)); }
+                catch { }
+            }
+
+            var assemblies = ordered;
 
             assemblies.Add(Assembly.GetExecutingAssembly());
 
@@ -172,8 +200,9 @@ namespace WowPacketParser.Misc
                             if (attr.Opcode == Opcode.NULL_OPCODE)
                                 continue;
 
-                            if (!map.ContainsKey(attr.Opcode))
-                                map[attr.Opcode] = method;
+                            // 后加载的模块覆盖先加载的（与 Handler.LoadHandlersInto 的跳过规则不同，
+                            // 因为运行时是先加载 fallback、后加载主模块，主模块的 Delegate 会盖掉旧的）
+                            map[attr.Opcode] = method;
                         }
                     }
                 }
@@ -224,14 +253,15 @@ namespace WowPacketParser.Misc
                     }
 
                     s.TotalCount++;
-                    if (s.Payloads.Count < 2 && size > 0)
-                        s.Payloads.Add(data.Skip(bodyOff + 4).Take(size).ToArray());
+                    // 0 长度载荷同样参与判定（能"什么都不读且恰好结束"的 handler 才是对的那个）
+                    if (s.Payloads.Count < 3)
+                        s.Payloads.Add(data.Skip(bodyOff + 4).Take(Math.Max(size, 0)).ToArray());
                 }
 
                 off = bodyOff + 4 + Math.Max(size, 0);
             }
 
-            return result.Values.Where(v => v.Payloads.Count > 0).ToList();
+            return result.Values.ToList();
         }
     }
 }

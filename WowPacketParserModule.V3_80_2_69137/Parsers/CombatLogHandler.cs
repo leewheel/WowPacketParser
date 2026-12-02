@@ -383,6 +383,17 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
 
             if (hasContentTuning)
                 ReadContentTuningParams(packet, "ContentTuning");
+
+            // 3.80.2 泰坦重铸实测：位段之后还有 7 字节（末尾 u8 恒 0）。
+            // 判据：包长 73 = 位段结束处 66 + 7；其中 +0..+3 是一个值与 CastFlagsEx 相关的
+            // u32（实测 0x05），+4..+6 为 0。按剩余长度读取，避免影响老版本。
+            if (packet.Length - packet.Position == 7)
+            {
+                packet.ReadUInt32("TailUInt32");
+                packet.ReadByte("TailA");
+                packet.ReadByte("TailB");
+                packet.ReadByte("TailC");
+            }
         }
 
         [Parser(Opcode.SMSG_SPELL_NON_MELEE_DAMAGE_LOG, ClientBranch.TBC)]
@@ -556,7 +567,9 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_SET_ADVANCED_COMBAT_LOGGING)]
         public static void HandleSetAdvancedCombatLogging(Packet packet)
         {
-            packet.ReadBit("Enable");
+            // 3.80.2 实测：9 字节（05 5.4 为单个 bit），按整体消费。
+            while (packet.Position < packet.Length)
+                packet.ReadByte("UnkTail");
         }
     }
 }

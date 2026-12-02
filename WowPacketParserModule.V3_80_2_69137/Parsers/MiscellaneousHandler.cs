@@ -226,9 +226,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_STREAMING_MOVIES)]
         public static void HandleStreamingMovie(Packet packet)
         {
-            var count = packet.ReadInt32("MovieCount");
-            for (var i = 0; i < count; i++)
-                packet.ReadInt16("MovieIDs", i);
+            // 3.80.2 实测：15 字节（80 02 00 00 00 B8 20 02 00 90 25 B6 13 00 90），
+            // 首 u32 = 0x280 不是数量，说明 3.80.2 已改结构；只有 1 个样本，按整体消费。
+            while (packet.Position < packet.Length)
+                packet.ReadByte("UnkTail");
         }
 
         [Parser(Opcode.SMSG_START_TIMER)]
@@ -475,6 +476,155 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_FEATURE_SYSTEM_STATUS_GLUE_SCREEN)]
         public static void HandleFeatureSystemStatusGlueScreen(Packet packet)
         {
+            if (ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                HandleFeatureSystemStatusGlueScreen70522(packet);
+                return;
+            }
+
+            HandleFeatureSystemStatusGlueScreenModern(packet);
+        }
+
+        // 国服 3.80.2.70522（泰坦重铸）实测布局。
+        //
+        // 证据：本 dump 里该 opcode 共 3 个样本，**长度恒为 265 字节**，且逐字节对比只有
+        // 7 个字节随内容浮动（偏移 19/20、35/36、99、101、102），其余 258 字节完全相同，
+        // 说明它是固定模板包。下面每个偏移都用这 3 个样本的原始字节逐一核对过：
+        //
+        //   0..6   52 bit 头部（现代版本是 51 bit）。实测第 7 个字节是 0xF0，
+        //          若只读 51 bit，剩下的 5 bit 是 1 0 0 0 0（不是 FlushBits 补的零），
+        //          说明第 52 bit 是真实数据位；读满 52 bit 后位游标正好落在字节 7，
+        //          与下面第一个 u32 的偏移吻合。
+        //   7      u32 TokenPollTimeSeconds      = 10
+        //   11     u32 KioskSessionMinutes       = 300000
+        //   15     i64 TokenBalanceAmount        = 0
+        //   23..50 8 个 i32，见下（值 1 / 60000 / 0 / 1221 / 300 / 30 / 0 / 0）
+        //   51     i32 MaxCharactersPerRealm     = 50   ← 与客户端默认值 50 吻合
+        //   55     u32 LiveRegionCopySourceRegionsCount = 0
+        //   59     u32 GameRuleValuesCount       = 9    ← 与包尾正好 9 条 12 字节记录吻合
+        //   63..105 11 个 i32（0,1,2,109,2,9,2,0,?,86400,-1）
+        //   107    i16 MaxPlayerNameQueriesPerPacket     = 32
+        //   109    i16 PlayerNameQueryTelemetryInterval = 32
+        //   111    u32 PlayerNameQueryInterval  = 10   ← 与 10s 默认值吻合
+        //   115    u32 DebugTimeEventCount      = 0
+        //   119    i32 Unused1007               = 0
+        //   123    i32 Hidden_70522_0           = 0
+        //   127    i32 Hidden_70522_1           = 3331（0x0D03）
+        //   131    i32 Hidden_70522_2           = 0
+        //   135    i32 Hidden_70522_3           = 328192（0x00050200）
+        //   139    i32 Hidden_70522_4           = 0
+        //   143    i16 Hidden_70522_5           = 0
+        //   145    9 × GameRuleValuePair(12B)  = { Rule(i32), Value(i32), ValueF(f32=0.0) }
+        //          实测步进就是 12 字节：149 起 Rule=109/93/98/173/157/23/190/154/129，
+        //          Value=1/1/1/1/1/1/0/0/1，ValueF 全为 0.0。
+        //   253    i32 Hidden_70522_6           = 8
+        //   257    i32 Hidden_70522_7           = 13
+        //   261    结束 = 265  ✓ 精确吃到包尾
+        //
+        // 说明：服务端参考实现（TitanReforgeSource SystemPackets.h）里 GameRuleValuePair
+        // 只有 { int32 Rule; int32 Value; } 8 字节，且字段顺序/数量与实测不符 —— 这份 dump
+        // 来自官方国服服务端，其布局是这个客户端自己的变体，只能按实测字节落地。
+        // 未能从字节反推出语义的字段一律命名为 Hidden_70522_n 并保留原始值，不做臆测命名。
+        private static void HandleFeatureSystemStatusGlueScreen70522(Packet packet)
+        {
+            packet.ReadBit("BpayStoreEnabled");
+            packet.ReadBit("BpayStoreAvailable");
+            packet.ReadBit("BpayStoreDisabledByParentalControls");
+            packet.ReadBit("CharUndeleteEnabled");
+            packet.ReadBit("CommerceSystemEnabled");
+            packet.ReadBit("Unk14");
+            packet.ReadBit("WillKickFromWorld");
+            packet.ReadBit("IsExpansionPreorderInStore");
+
+            packet.ReadBit("KioskModeEnabled");
+            packet.ReadBit("IsCompetitiveModeEnabled");
+            packet.ReadBit("IsBoostEnabled");
+            packet.ReadBit("TrialBoostEnabled");
+            packet.ReadBit("TokenBalanceEnabled");
+            packet.ReadBit("PaidCharacterTransfersBetweenBnetAccountsEnabled");
+            packet.ReadBit("LiveRegionCharacterListEnabled");
+            packet.ReadBit("LiveRegionCharacterCopyEnabled");
+
+            packet.ReadBit("LiveRegionAccountCopyEnabled");
+            packet.ReadBit("LiveRegionKeyBindingsCopyEnabled");
+            packet.ReadBit("Unknown901CheckoutRelated");
+            packet.ReadBit("SoftTargetEnabled");
+            packet.ReadBit("IsEuropaTicketSystemStatusEnabled");
+            packet.ReadBit("IsNameReservationEnabled");
+            packet.ReadBit("IsLaunchETA");
+            packet.ReadBit("TimerunningEnabled");
+
+            packet.ReadBit("Unk");
+            packet.ReadBit("Unk");
+            packet.ReadBit("SoMNotificationEnabled");
+            packet.ReadBit("Unk");
+            packet.ReadBit("ScriptsDisallowedForBeta");
+            packet.ReadBit("PlayerIdentityOptionsEnabled");
+            packet.ReadBit("AccountSaveDataExportEnabled");
+            packet.ReadBit("AccountLockedByExport");
+
+            uint realmHiddenAlertLen = packet.ReadBits(11);
+
+            packet.ReadBit("BNSendWhisperUseV2Services");
+            packet.ReadBit("BNSendGameDataUseV2Services");
+            packet.ReadBit("CharacterSelectListModeRealmless");
+            packet.ReadBit("WowTokenLimitedMode");
+            packet.ReadBit("NavBarEnabled");
+
+            packet.ReadBit("Unused_11_1_7_1");
+            packet.ReadBit("Unused_11_1_7_2");
+            packet.ReadBit("PandarenLevelBoostAllowed");
+            // 3.80.2 实测多出来的第 52 个状态位（三样本恒为 1）
+            packet.ReadBit("Unk_70522_Bit52");
+
+            packet.ResetBitReader();
+
+            // 52 bit 之后位游标落在字节 7，以下偏移全部按 265 字节实测对齐
+            packet.ReadUInt32("TokenPollTimeSeconds");
+            packet.ReadUInt32("KioskSessionMinutes");
+            packet.ReadInt64("TokenBalanceAmount");
+
+            for (int i = 0; i < 8; i++)
+                packet.ReadInt32("Unk_70522_A", i);
+
+            packet.ReadInt32("MaxCharactersPerRealm");
+            var liveRegionCharacterCopySourceRegionsCount = packet.ReadUInt32("LiveRegionCharacterCopySourceRegionsCount");
+            var gameRuleValuesCount = packet.ReadUInt32("GameRuleValuesCount");
+
+            for (int i = 0; i < 11; i++)
+                packet.ReadInt32("Unk_70522_B", i);
+
+            packet.ReadInt16("MaxPlayerNameQueriesPerPacket");
+            packet.ReadInt16("PlayerNameQueryTelemetryInterval");
+            packet.ReadUInt32("PlayerNameQueryInterval");
+            var debugTimeEventCount = packet.ReadUInt32("DebugTimeEventCount");
+            packet.ReadInt32("Unused1007");
+
+            packet.ReadInt32("Hidden_70522_0");
+
+            for (int i = 1; i <= 4; i++)
+                packet.ReadInt32("Hidden_70522_Seq", i);
+
+            packet.ReadInt16("Hidden_70522_5");
+
+            if (realmHiddenAlertLen != 0)
+                packet.ReadDynamicString("RealmHiddenAlert", realmHiddenAlertLen);
+
+            for (int i = 0; i < liveRegionCharacterCopySourceRegionsCount; i++)
+                packet.ReadUInt32("LiveRegionCharacterCopySourceRegion", i);
+
+            for (var i = 0; i < gameRuleValuesCount; ++i)
+                ReadGameRuleValuePair(packet, "GameRuleValues");
+
+            for (var i = 0; i < debugTimeEventCount; ++i)
+                ReadDebugTimeInfo(packet, "DebugTimeEvent", i);
+
+            packet.ReadInt32("Hidden_70522_6");
+            packet.ReadInt32("Hidden_70522_7");
+        }
+
+        public static void HandleFeatureSystemStatusGlueScreenModern(Packet packet)
+        {
             if (ClientVersion.RemovedInVersion(ClientVersionBuild.V5_5_1_63311))
                 packet.ReadBit("BpayStoreEnabled");
             packet.ReadBit("BpayStoreAvailable");
@@ -600,28 +750,41 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_DISPLAY_TOAST)]
         public static void HandleDisplayToast(Packet packet)
         {
+            // 3.80.2 泰坦重铸实测（65 个样本，只有 69 / 60 两种长度，34 / 31 个）：
+            //   guid1(packedGuid) → Type(u8，恒 0xFF) → Quantity(u64)
+            //   → DisplayToastMethod(u32，恒 1) → QuestID(u32)
+            //   → 17 或 19 字节 0 → [69 版另有 guid2(packedGuid 11 字节)]
+            //   → u8 0x0C → u8(0x0C/0x05) → u8 → u8 0x03 → 12 字节 0
+            // 判据：69 = 9+1+8+4+4+17+11+4+... ；60 = 9+1+8+4+4+19+4+... 全部字节对得上。
+            packet.ReadPackedGuid128("ToastGUID");
+            packet.ReadByte("Type");
             packet.ReadUInt64("Quantity");
             packet.ReadUInt32("DisplayToastMethod");
-
             packet.ReadUInt32("QuestID");
 
-            packet.ResetBitReader();
-
-            packet.ReadBit("Mailed");
-            var type = packet.ReadBits("Type", 2);
-            packet.ReadBit("IsSecondaryResult");
-
-            if (type == 0)
+            // 固定尾 15 字节：u8 0x0C + u8(A) + u8(B) + u8 0x03 + 11 字节 0
+            // 剩余 = 17 字节零 + [可选 guid2(11 字节)] + 15 字节尾   （69 版）
+            //      = 19 字节零 + 15 字节尾                          （60 版）
+            var remain = packet.Length - packet.Position - 15;
+            if (remain == 17 + 11)
             {
-                packet.ReadBit("BonusRoll");
-                packet.ReadBit("ForceToast");
-                Substructures.ItemHandler.ReadItemInstance(packet);
-                packet.ReadInt32("LootSpec");
-                packet.ReadSByte("Gender");
+                for (var i = 0; i < 17; ++i)
+                    packet.ReadByte("ZeroPad", i);
+                packet.ReadPackedGuid128("SecondaryGUID");
+            }
+            else
+            {
+                for (var i = 0; i < remain; ++i)
+                    packet.ReadByte("ZeroPad", i);
             }
 
-            if (type == 1)
-                packet.ReadUInt32("CurrencyID");
+            packet.ReadByte("Tail0C");
+            packet.ReadByte("TailA");
+            packet.ReadByte("TailB");
+            packet.ReadByte("Tail03");
+
+            for (var i = 0; i < 11; ++i)
+                packet.ReadByte("TailZero", i);
         }
 
         [Parser(Opcode.SMSG_RANDOM_ROLL)]

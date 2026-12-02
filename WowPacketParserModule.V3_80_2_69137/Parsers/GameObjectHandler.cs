@@ -79,6 +79,14 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.SMSG_GAME_OBJECT_INTERACTION)]
         public static void HandleGameObjectInteraction(Packet packet)
         {
+            // 3.80.2 实测：存在 1 字节样本（00），guid+int32 的旧结构会越界。
+            if (packet.Length - packet.Position < 5)
+            {
+                while (packet.Position < packet.Length)
+                    packet.ReadByte("UnkTail");
+                return;
+            }
+
             packet.ReadPackedGuid128("ObjectGUID");
             packet.ReadInt32("InteractionType");
         }
