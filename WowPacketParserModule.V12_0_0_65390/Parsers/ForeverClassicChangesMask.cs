@@ -48,8 +48,10 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
         // Every Forever 1.60.1 snapshot is served by the same server binary, and the
         // Classic changes-mask rewrite in UpdateFields.cpp is not build-gated on the
         // server side, so all of them share this numbering.
+        // 3.80.2.70522（泰坦重铸）走的是同一套重写逻辑（掩码块数实测同为 8/11/14），
+        // 因此同样按 classic 位序读。
         public static bool IsForever =>
-            ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build);
+            ClientVersion.UsesClassicChangesMask(ClientVersion.Build);
 
         public static BitArray ReadUnitMask(Packet packet) =>
             ReadRetailMask(packet, 8, RemapUnit, UnitGroups70425);

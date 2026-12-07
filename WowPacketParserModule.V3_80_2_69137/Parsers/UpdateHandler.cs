@@ -96,6 +96,11 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
                         var updateValues = new UpdateValues();
                         var updatefieldSize = packet.ReadUInt32();
                         var handler = CoreFields.UpdateFields.GetHandler();
+                        // 3.80.2.70522：AP/Player 的 classic 掩码已在 12.1.5 表上验证；
+                        // Unit 的 update 段在那张表上还没对齐，单独回退到模块自带表。
+                        var legacyUnitHandler = ClientVersion.Build == ClientVersionBuild.V3_80_2_70522
+                            ? CoreFields.UpdateFields.GetHandler(ClientVersionBuild.V3_80_2_69137)
+                            : handler;
                         updateValues.Fields = new();
                         using (var fieldsData = new Packet(packet.ReadBytes((int)updatefieldSize), packet.Opcode, packet.Time, packet.Direction, packet.Number, packet.Writer, packet.FileName))
                         {
@@ -142,8 +147,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
                                 if (changedFragments[objectIndirectFragment + 1])
                                 {
                                     var updateTypeFlag = fieldsData.ReadUInt32("updateTypeFlag", i);
+                                    UfProbe.Log(packet, fieldsData, updateTypeFlag);
                                     if ((updateTypeFlag & 0x0001) != 0)
                                     {
+                                        UfProbe.Mark(fieldsData, "Object");
                                         var data = handler.ReadUpdateObjectData(fieldsData, i);
                                         if (obj is { ObjectData: IMutableObjectData mut })
                                             mut.UpdateData(data);
@@ -151,28 +158,48 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
                                             obj.ObjectData = data;
 
                                         updateValues.Fields.UpdateData(data);
+                                        UfProbe.MarkEnd(fieldsData, "Object");
                                     }
                                     if ((updateTypeFlag & 0x0002) != 0)
+                                    {
+                                        UfProbe.Mark(fieldsData, "Item");
                                         handler.ReadUpdateItemData(fieldsData, i);
+                                        UfProbe.MarkEnd(fieldsData, "Item");
+                                    }
                                     if ((updateTypeFlag & 0x0004) != 0)
+                                    {
+                                        UfProbe.Mark(fieldsData, "Container");
                                         handler.ReadUpdateContainerData(fieldsData, i);
+                                        UfProbe.MarkEnd(fieldsData, "Container");
+                                    }
                                     if ((updateTypeFlag & 0x0020) != 0)
                                     {
+                                        UfProbe.Mark(fieldsData, "Unit");
                                         var unit = obj as Unit;
-                                        var data = handler.ReadUpdateUnitData(fieldsData, i);
+                                        var data = legacyUnitHandler.ReadUpdateUnitData(fieldsData, i);
                                         if (unit is { UnitData: IMutableUnitData mut })
                                             mut.UpdateData(data);
                                         else if (unit != null)
                                             unit.UnitData = data;
 
+                                        UfProbe.MarkEnd(fieldsData, "Unit");
                                         updateValues.Fields.UpdateData(data);
                                     }
                                     if ((updateTypeFlag & 0x0040) != 0)
+                                    {
+                                        UfProbe.Mark(fieldsData, "Player");
                                         handler.ReadUpdatePlayerData(fieldsData, i);
+                                        UfProbe.MarkEnd(fieldsData, "Player");
+                                    }
                                     if ((updateTypeFlag & 0x0080) != 0)
+                                    {
+                                        UfProbe.Mark(fieldsData, "ActivePlayer");
                                         handler.ReadUpdateActivePlayerData(fieldsData, i);
+                                        UfProbe.MarkEnd(fieldsData, "ActivePlayer");
+                                    }
                                     if ((updateTypeFlag & 0x0100) != 0)
                                     {
+                                        UfProbe.Mark(fieldsData, "GameObject");
                                         var go = obj as GameObject;
                                         var data = handler.ReadUpdateGameObjectData(fieldsData, i);
                                         if (go is { GameObjectData: IMutableGameObjectData mut })
@@ -180,6 +207,7 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
                                         else if (go != null)
                                             go.GameObjectData = data;
 
+                                        UfProbe.MarkEnd(fieldsData, "GameObject");
                                         updateValues.Fields.UpdateData(data);
                                     }
                                     if ((updateTypeFlag & 0x0200) != 0)
@@ -271,7 +299,11 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
             {
                 var flags = fieldsData.ReadByteE<UpdateFieldFlag>("FieldFlags", index);
                 obj.EntityFragments = ReadEntityFragments(fieldsData, "EntityFragmentID", index);
+                UfProbe.Log(packet, fieldsData, 0xFFFFFFFF);
                 var handler = CoreFields.UpdateFields.GetHandler();
+                var legacyCreateHandler = ClientVersion.Build == ClientVersionBuild.V3_80_2_70522
+                    ? CoreFields.UpdateFields.GetHandler(ClientVersionBuild.V3_80_2_69137)
+                    : handler;
                 if (obj.EntityFragments.Exists(f => f.UniversalValue == WowCSEntityFragments.CGObject))
                 {
                     if (fieldsData.ReadBool("IndirectFragmentActive [CGObject]", index))
@@ -281,16 +313,18 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
                         switch (objType)
                         {
                             case ObjectType.Item:
-                                handler.ReadCreateItemData(fieldsData, flags, index);
+                                legacyCreateHandler.ReadCreateItemData(fieldsData, flags, index);
                                 break;
                             case ObjectType.Container:
-                                handler.ReadCreateItemData(fieldsData, flags, index);
-                                handler.ReadCreateContainerData(fieldsData, flags, index);
+                                legacyCreateHandler.ReadCreateItemData(fieldsData, flags, index);
+                                legacyCreateHandler.ReadCreateContainerData(fieldsData, flags, index);
                                 break;
                             case ObjectType.Unit:
                             {
+                                UfProbe.Mark(fieldsData, "CUnit");
                                 var data = (obj as Unit).UnitData = handler.ReadCreateUnitData(fieldsData, flags, index);
                                 createObject.Values.Fields.UpdateData(data);
+                                UfProbe.MarkEnd(fieldsData, "CUnit");
                                 break;
                             }
                             case ObjectType.Player:
@@ -304,8 +338,10 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
                                 break;
                             case ObjectType.GameObject:
                             {
+                                UfProbe.Mark(fieldsData, "CGO");
                                 var data = (obj as GameObject).GameObjectData = handler.ReadCreateGameObjectData(fieldsData, flags, index);
                                 createObject.Values.Fields.UpdateData(data);
+                                UfProbe.MarkEnd(fieldsData, "CGO");
                                 break;
                             }
                             case ObjectType.DynamicObject:

@@ -2172,6 +2172,23 @@ namespace WowPacketParser.Misc
                         UpdateFields.LoadUFDictionaries(asm, VersionDefiningBuild);
 
                     UpdateFields.LoadUFHandlers(asm, VersionDefiningBuild);
+
+                    // classic 掩码客户端（3.80.2.70522 等）没有自己的字段表：它们的字段结构与同期 12.x retail
+                    // 完全一致，差别只在服务端把掩码位号重排了（ClassicUnitDataBit 等）。而 70522 的模块链
+                    // 只加载 V3_80_2 一个模块，那份表是 11.0.5 的拷贝（块数与顺序都不对）。
+                    // 这里补载 12.x 模块的 UpdateFieldsHandler（只注册字段处理器，不注册它的 opcode handler）。
+                    if (UsesClassicChangesMask(version) && VersionDefiningBuild != ClientVersionBuild.V12_0_0_65390)
+                    {
+                        try
+                        {
+                            var classicAsm = Assembly.LoadFrom(Path.GetDirectoryName(Assembly.GetEntryAssembly().Location) + $"/Parsers/WowPacketParserModule.{ClientVersionBuild.V12_0_0_65390}.dll");
+                            Trace.WriteLine($"Loading module WowPacketParserModule.{ClientVersionBuild.V12_0_0_65390}.dll (classic update fields)");
+                            UpdateFields.LoadUFHandlers(classicAsm, ClientVersionBuild.V12_0_0_65390);
+                        }
+                        catch (FileNotFoundException)
+                        {
+                        }
+                    }
                 }
                 catch (FileNotFoundException)
                 {
@@ -2745,6 +2762,24 @@ namespace WowPacketParser.Misc
                 default:
                     return false;
             }
+        }
+
+        /// <summary>
+        /// 国服「classic 掩码」客户端：服务端在写 SMSG_UPDATE_OBJECT 前用
+        /// WriteClassicChangesMaskHeader 重排了 changes mask 位号（见 TitanReforge
+        /// UpdateFields.cpp: ClassicUnitDataBit / ClassicPlayerDataBit / ClassicActivePlayerDataBit），
+        /// 所以线上掩码必须按 classic 位序读，再反映射回 retail 位号交给字段读取器。
+        ///
+        /// 1.60.1（魔兽世界·无限）与 3.80.2.70522（泰坦重铸）共用同一套服务端改写逻辑，
+        /// 只是客户端字段表不同；两者的掩码块数实测一致（Unit 8 / Player 11 / ActivePlayer 14）。
+        /// </summary>
+        public static bool UsesClassicChangesMask(ClientVersionBuild build)
+        {
+            // 3.80.2.70522 的 classic 布局在 create 段已逐字节对齐，但 update 段尚未对齐：
+            // 5 份抓包实测 classic 路由错误数全部高于旧表，因此默认走旧表；
+            // 需要继续开发 classic 路线时用 WPP_CLASSIC_70522=1 显式开启。
+            return IsForeverClientVersionBuild(build) ||
+                   (Environment.GetEnvironmentVariable("WPP_CLASSIC_70522") == "1" && build == ClientVersionBuild.V3_80_2_70522);
         }
 
         public static bool IsForeverClientVersionBuild(ClientVersionBuild build)

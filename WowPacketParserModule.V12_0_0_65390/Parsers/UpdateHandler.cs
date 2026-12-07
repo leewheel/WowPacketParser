@@ -166,9 +166,22 @@ namespace WowPacketParserModule.V12_0_0_65390.Parsers
                 foreach (var f in fragments)
                     fragList.Add(f.UniversalValue.ToString());
 
+            // WPP_UF_TRACE：追加输出「已读部分 / 未读部分」的十六进制与位号，供离线反解 71139 多出的字段。
+            var traceSuffix = string.Empty;
+            if (Environment.GetEnvironmentVariable("WPP_UF_TRACE") == "1")
+            {
+                var consumed = (int)Math.Min(fieldsData.Position, raw.Length);
+                var headBits = new System.Text.StringBuilder();
+                for (var b = 0; b < Math.Min(consumed, 64) * 8; ++b)
+                    headBits.Append((raw[b >> 3] >> (7 - (b & 7)) & 1) == 1 ? '1' : '0');
+                traceSuffix = $" talked={BitConverter.ToString(raw, 0, consumed).Replace("-", "")}" +
+                              $" rest={BitConverter.ToString(raw, consumed, raw.Length - consumed).Replace("-", "")}" +
+                              $" headbits={headBits}";
+            }
+
             Console.Error.WriteLine(
                 $"UFDATA obj#{idx} type={obj?.GetType().Name ?? "null"} objType={obj?.Type} len={raw.Length} pos={fieldsData.Position} " +
-                $"frags=[{string.Join(",", fragList)}] hex={BitConverter.ToString(raw).Replace("-", "")}");
+                $"frags=[{string.Join(",", fragList)}] hex={BitConverter.ToString(raw).Replace("-", "")}{traceSuffix}");
         }
 
         private static WowCSEntityFragment TransformFragment1127(Packet packet, string name, byte fragmentId, int idx, int fragmentIdx) =>

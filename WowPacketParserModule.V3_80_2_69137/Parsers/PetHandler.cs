@@ -163,18 +163,12 @@ namespace WowPacketParserModule.V3_80_2_69137.Parsers
         [Parser(Opcode.CMSG_PET_SET_ACTION)]
         public static void HandlePetSetAction(Packet packet)
         {
-            packet.ReadPackedGuid128("PetGUID");
+            // 3.80.2.70522 实测：CMSG_PET_SET_ACTION 恒 5 字节 = Index(u32) + Action(u8)，
+            // 报文里没有 PetGUID（实测样本 `02 00 00 00 00` / `00 00 00 00 00`，
+            // G:/1.Classic_Titan/NewSniffOfMy/dumps/3.80.2 共 122 例全部 5 字节）。
+            // 服务端 PetPackets.cpp 的 PetSetAction::Read 是 (ObjectGuid, u32 Index, u32 Action)，与实际线不符。
             packet.ReadUInt32("Index");
-
-            SpellHandler.ReadPetAction(packet, "Action");
-
-            var unkBit = packet.ReadBit("UnkBit");
-
-            if (unkBit)
-            {
-                packet.ReadUInt32("Unk440_1");
-                packet.ReadUInt32("Unk440_2");
-            }
+            packet.ReadByte("Action");
         }
 
         [Parser(Opcode.CMSG_PET_ACTION)]

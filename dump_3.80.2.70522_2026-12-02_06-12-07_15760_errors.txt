@@ -3,7 +3,7 @@
 # Detected build: V3_80_2_70522
 # Detected locale: zhCN
 # Targeted database: WrathOfTheLichKing
-# Parsing date: 12/02/2026 11:28:21
+# Parsing date: 12/02/2026 21:04:03
 
 - Packets with errors:
 ServerToClient: SMSG_UPDATE_OBJECT (0x5C0000) Length: 53805 ConnIdx: 1 Time: 12/02/2026 06:12:28.408 Number: 231

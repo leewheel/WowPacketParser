@@ -1,0 +1,35 @@
+# TrinityCore - WowPacketParser
+# File name: dump_3.80.2.70522_2026-12-02_08-45-35_22812.pkt
+# Detected build: V3_80_2_70522
+# Detected locale: zhCN
+# Targeted database: WrathOfTheLichKing
+# Parsing date: 12/02/2026 14:43:29
+
+- Packets with errors:
+ServerToClient: SMSG_DELETE_CHAR (0x4601B0) Length: 4 ConnIdx: 0 Time: 12/02/2026 08:46:11.034 Number: 152
+
+- Packets not parsed:
+ServerToClient: 4588394 (0x46036A) Length: 0 ConnIdx: 0 Time: 12/02/2026 08:45:36.332 Number: 4
+ServerToClient: 4588392 (0x460368) Length: 4421 ConnIdx: 0 Time: 12/02/2026 08:45:36.759 Number: 9
+ServerToClient: 4588392 (0x460368) Length: 4421 ConnIdx: 0 Time: 12/02/2026 08:45:36.821 Number: 18
+ServerToClient: 4588078 (0x46022E) Length: 55 ConnIdx: 0 Time: 12/02/2026 08:45:36.827 Number: 21
+ClientToServer: 2949174 (0x2D0036) Length: 0 ConnIdx: 0 Time: 12/02/2026 08:45:36.840 Number: 23
+ClientToServer: 4456730 (0x44011A) Length: 0 ConnIdx: 0 Time: 12/02/2026 08:45:36.840 Number: 24
+ClientToServer: 4456831 (0x44017F) Length: 0 ConnIdx: 0 Time: 12/02/2026 08:45:36.846 Number: 29
+ServerToClient: 4588377 (0x460359) Length: 10 ConnIdx: 0 Time: 12/02/2026 08:45:36.973 Number: 41
+ServerToClient: 4588409 (0x460379) Length: 8 ConnIdx: 0 Time: 12/02/2026 08:45:36.973 Number: 42
+ClientToServer: 4456866 (0x4401A2) Length: 70 ConnIdx: 0 Time: 12/02/2026 08:45:37.257 Number: 50
+ClientToServer: 4456751 (0x44012F) Length: 39 ConnIdx: 0 Time: 12/02/2026 08:45:37.282 Number: 54
+ClientToServer: 4456751 (0x44012F) Length: 26 ConnIdx: 0 Time: 12/02/2026 08:45:37.390 Number: 120
+ClientToServer: 4456751 (0x44012F) Length: 26 ConnIdx: 0 Time: 12/02/2026 08:45:37.390 Number: 121
+ClientToServer: 4456751 (0x44012F) Length: 26 ConnIdx: 0 Time: 12/02/2026 08:45:37.390 Number: 122
+ClientToServer: 4456751 (0x44012F) Length: 37 ConnIdx: 0 Time: 12/02/2026 08:45:37.390 Number: 123
+ClientToServer: 4456751 (0x44012F) Length: 37 ConnIdx: 0 Time: 12/02/2026 08:45:37.390 Number: 124
+ClientToServer: 4456866 (0x4401A2) Length: 479 ConnIdx: 0 Time: 12/02/2026 08:45:38.134 Number: 144
+ServerToClient: 4588377 (0x460359) Length: 10 ConnIdx: 0 Time: 12/02/2026 08:46:11.276 Number: 160
+
+- Packets without structure:
+ServerToClient: SMSG_SYNC_WOW_ENTITLEMENTS (0x460308) Length: 388 ConnIdx: 0 Time: 12/02/2026 08:45:36.973 Number: 44
+ServerToClient: SMSG_BATCH_PRESENCE_SUBSCRIPTION (0x4602E3) Length: 13 ConnIdx: 0 Time: 12/02/2026 08:45:37.386 Number: 60
+ServerToClient: SMSG_GENERATE_SSO_TOKEN_RESPONSE (0x4602D1) Length: 70 ConnIdx: 0 Time: 12/02/2026 08:45:37.682 Number: 137
+ServerToClient: SMSG_BATCH_PRESENCE_SUBSCRIPTION (0x4602E3) Length: 21 ConnIdx: 0 Time: 12/02/2026 08:45:38.189 Number: 145

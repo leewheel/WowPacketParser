@@ -1,0 +1,73 @@
+# TrinityCore - WowPacketParser
+# File name: dump_3.80.2.70522_2026-12-02_08-52-38_35456.pkt
+# Detected build: V3_80_2_70522
+# Detected locale: zhCN
+# Targeted database: WrathOfTheLichKing
+# Parsing date: 12/02/2026 14:43:30
+
+- Packets with errors:
+ServerToClient: SMSG_CREATE_CHAR (0x4601AF) Length: 13 ConnIdx: 0 Time: 12/02/2026 08:53:38.171 Number: 216
+ServerToClient: SMSG_UPDATE_OBJECT (0x5C0000) Length: 41886 ConnIdx: 1 Time: 12/02/2026 08:53:48.924 Number: 352
+
+- Packets not parsed:
+ServerToClient: 4588392 (0x460368) Length: 4421 ConnIdx: 0 Time: 12/02/2026 08:52:39.530 Number: 8
+ClientToServer: 2949174 (0x2D0036) Length: 0 ConnIdx: 0 Time: 12/02/2026 08:52:39.562 Number: 11
+ClientToServer: 4456730 (0x44011A) Length: 0 ConnIdx: 0 Time: 12/02/2026 08:52:39.562 Number: 12
+ClientToServer: 4456831 (0x44017F) Length: 0 ConnIdx: 0 Time: 12/02/2026 08:52:39.569 Number: 17
+ServerToClient: 4588376 (0x460358) Length: 5 ConnIdx: 0 Time: 12/02/2026 08:52:39.785 Number: 32
+ServerToClient: 4588392 (0x460368) Length: 4421 ConnIdx: 0 Time: 12/02/2026 08:52:39.785 Number: 36
+ServerToClient: 4588394 (0x46036A) Length: 0 ConnIdx: 0 Time: 12/02/2026 08:52:39.789 Number: 40
+ServerToClient: 4588078 (0x46022E) Length: 55 ConnIdx: 0 Time: 12/02/2026 08:52:39.789 Number: 42
+ServerToClient: 4588409 (0x460379) Length: 8 ConnIdx: 0 Time: 12/02/2026 08:52:39.789 Number: 44
+ClientToServer: 4456866 (0x4401A2) Length: 70 ConnIdx: 0 Time: 12/02/2026 08:52:39.987 Number: 49
+ClientToServer: 4456751 (0x44012F) Length: 39 ConnIdx: 0 Time: 12/02/2026 08:52:39.995 Number: 54
+ServerToClient: 4588377 (0x460359) Length: 10 ConnIdx: 0 Time: 12/02/2026 08:52:40.025 Number: 60
+ClientToServer: 4456751 (0x44012F) Length: 26 ConnIdx: 0 Time: 12/02/2026 08:52:40.026 Number: 64
+ClientToServer: 4456751 (0x44012F) Length: 26 ConnIdx: 0 Time: 12/02/2026 08:52:40.026 Number: 65
+ClientToServer: 4456751 (0x44012F) Length: 26 ConnIdx: 0 Time: 12/02/2026 08:52:40.026 Number: 66
+ClientToServer: 4456751 (0x44012F) Length: 37 ConnIdx: 0 Time: 12/02/2026 08:52:40.026 Number: 67
+ClientToServer: 4456751 (0x44012F) Length: 37 ConnIdx: 0 Time: 12/02/2026 08:52:40.026 Number: 68
+ClientToServer: 4456866 (0x4401A2) Length: 479 ConnIdx: 0 Time: 12/02/2026 08:52:40.874 Number: 207
+ClientToServer: 2949174 (0x2D0036) Length: 0 ConnIdx: 0 Time: 12/02/2026 08:53:38.189 Number: 217
+ClientToServer: 4456730 (0x44011A) Length: 0 ConnIdx: 0 Time: 12/02/2026 08:53:38.189 Number: 218
+ClientToServer: 4456831 (0x44017F) Length: 0 ConnIdx: 0 Time: 12/02/2026 08:53:38.193 Number: 224
+ServerToClient: 4588409 (0x460379) Length: 8 ConnIdx: 0 Time: 12/02/2026 08:53:38.410 Number: 231
+ServerToClient: 4588377 (0x460359) Length: 10 ConnIdx: 0 Time: 12/02/2026 08:53:38.410 Number: 233
+ServerToClient: 4588392 (0x460368) Length: 4421 ConnIdx: 0 Time: 12/02/2026 08:53:47.859 Number: 254
+ServerToClient: 4587643 (0x46007B) Length: 43 ConnIdx: 1 Time: 12/02/2026 08:53:48.035 Number: 268
+ServerToClient: 4587643 (0x46007B) Length: 43 ConnIdx: 1 Time: 12/02/2026 08:53:48.035 Number: 279
+ServerToClient: 4587643 (0x46007B) Length: 43 ConnIdx: 1 Time: 12/02/2026 08:53:48.035 Number: 280
+ServerToClient: 4587643 (0x46007B) Length: 43 ConnIdx: 1 Time: 12/02/2026 08:53:48.035 Number: 282
+ServerToClient: 4588392 (0x460368) Length: 1468 ConnIdx: 1 Time: 12/02/2026 08:53:48.035 Number: 309
+ServerToClient: 4587590 (0x460046) Length: 11 ConnIdx: 1 Time: 12/02/2026 08:53:48.037 Number: 315
+ServerToClient: 4587609 (0x460059) Length: 22 ConnIdx: 1 Time: 12/02/2026 08:53:48.037 Number: 317
+ServerToClient: 6422528 (0x620000) Length: 1 ConnIdx: 0 Time: 12/02/2026 08:53:48.038 Number: 321
+ClientToServer: 4456751 (0x44012F) Length: 37 ConnIdx: 0 Time: 12/02/2026 08:53:48.411 Number: 344
+ClientToServer: 4456751 (0x44012F) Length: 37 ConnIdx: 0 Time: 12/02/2026 08:53:48.411 Number: 345
+ClientToServer: 4456751 (0x44012F) Length: 37 ConnIdx: 0 Time: 12/02/2026 08:53:48.411 Number: 346
+ClientToServer: 4456751 (0x44012F) Length: 37 ConnIdx: 0 Time: 12/02/2026 08:53:48.411 Number: 347
+ClientToServer: 4325476 (0x420064) Length: 4 ConnIdx: 1 Time: 12/02/2026 08:53:48.956 Number: 376
+ClientToServer: 4128875 (0x3F006B) Length: 0 ConnIdx: 1 Time: 12/02/2026 08:53:48.967 Number: 379
+ClientToServer: 4063323 (0x3E005B) Length: 4 ConnIdx: 1 Time: 12/02/2026 08:53:48.969 Number: 382
+ClientToServer: 4456751 (0x44012F) Length: 126 ConnIdx: 0 Time: 12/02/2026 08:53:49.006 Number: 387
+ClientToServer: 4456751 (0x44012F) Length: 48 ConnIdx: 0 Time: 12/02/2026 08:53:49.006 Number: 388
+ClientToServer: 4456751 (0x44012F) Length: 52 ConnIdx: 0 Time: 12/02/2026 08:53:49.006 Number: 389
+ClientToServer: 4456751 (0x44012F) Length: 48 ConnIdx: 0 Time: 12/02/2026 08:53:49.006 Number: 390
+ClientToServer: 4325412 (0x420024) Length: 4 ConnIdx: 1 Time: 12/02/2026 08:53:49.194 Number: 407
+ClientToServer: 4456751 (0x44012F) Length: 47 ConnIdx: 0 Time: 12/02/2026 08:53:49.856 Number: 506
+ClientToServer: 4456751 (0x44012F) Length: 40 ConnIdx: 0 Time: 12/02/2026 08:53:50.342 Number: 542
+ClientToServer: 4456751 (0x44012F) Length: 40 ConnIdx: 0 Time: 12/02/2026 08:53:50.793 Number: 552
+
+- Packets without structure:
+ServerToClient: SMSG_BATCH_PRESENCE_SUBSCRIPTION (0x4602E3) Length: 13 ConnIdx: 0 Time: 12/02/2026 08:52:40.025 Number: 59
+ServerToClient: SMSG_SYNC_WOW_ENTITLEMENTS (0x460308) Length: 388 ConnIdx: 0 Time: 12/02/2026 08:52:40.025 Number: 61
+ServerToClient: SMSG_HOTFIX_CONNECT (0x4A0003) Length: 378413 ConnIdx: 0 Time: 12/02/2026 08:52:40.035 Number: 69
+ServerToClient: SMSG_GENERATE_SSO_TOKEN_RESPONSE (0x4602D1) Length: 70 ConnIdx: 0 Time: 12/02/2026 08:52:40.405 Number: 195
+ServerToClient: SMSG_BATCH_PRESENCE_SUBSCRIPTION (0x4602E3) Length: 21 ConnIdx: 0 Time: 12/02/2026 08:52:40.761 Number: 203
+ClientToServer: CMSG_GET_ACCOUNT_CHARACTER_LIST (0x4400F0) Length: 5 ConnIdx: 0 Time: 12/02/2026 08:53:44.208 Number: 246
+ServerToClient: SMSG_PAST_TIME_EVENTS (0x460066) Length: 8 ConnIdx: 0 Time: 12/02/2026 08:53:48.038 Number: 325
+ServerToClient: SMSG_INVENTORY_FIXUP_COMPLETE (0x4602C7) Length: 1 ConnIdx: 1 Time: 12/02/2026 08:53:48.110 Number: 333
+ServerToClient: SMSG_ARENA_TEAM_ROSTER (0x46020E) Length: 37 ConnIdx: 0 Time: 12/02/2026 08:53:49.228 Number: 418
+ServerToClient: SMSG_ARENA_TEAM_ROSTER (0x46020E) Length: 37 ConnIdx: 0 Time: 12/02/2026 08:53:49.228 Number: 419
+ServerToClient: SMSG_ARENA_TEAM_ROSTER (0x46020E) Length: 37 ConnIdx: 0 Time: 12/02/2026 08:53:49.228 Number: 420
+ServerToClient: SMSG_CONSOLE_WRITE (0x4600DF) Length: 4 ConnIdx: 0 Time: 12/02/2026 08:53:49.228 Number: 422

@@ -129,8 +129,26 @@ namespace WowPacketParser.Enums.Version
             }
         }
 
+        public static UpdateFieldsHandlerBase GetHandler(ClientVersionBuild build)
+        {
+            return UpdateFieldsHandlers.GetValueOrDefault(build);
+        }
+
         public static UpdateFieldsHandlerBase GetHandler()
         {
+            // classic 掩码客户端（1.60.1 / 3.80.2.70522）：服务端重排了掩码位号，
+            // 字段表沿用与之同代的 12.1.5 retail 结构，因此必须优先取 12.x handler，
+            // 不能落到模块自带的旧表（3.80.2 模块里那份是 11.0.5 的拷贝，块数与字段顺序都不对）。
+            if (ClientVersion.UsesClassicChangesMask(ClientVersion.Build))
+            {
+                var classicCandidate = UpdateFieldsHandlers.Keys
+                    .Where(key => key >= ClientVersionBuild.V12_0_0_65390 && key <= ClientVersion.Build)
+                    .OrderByDescending(key => key)
+                    .FirstOrDefault();
+                if (classicCandidate != ClientVersionBuild.Zero)
+                    return UpdateFieldsHandlers.GetValueOrDefault(classicCandidate);
+            }
+
             var build = GetUpdateFieldDictionaryBuild(ClientVersion.Build);
             var handler = UpdateFieldsHandlers.GetValueOrDefault(build);
             if (handler != null)

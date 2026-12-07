@@ -236,7 +236,7 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             {
                 data.Enchantment[i] = ReadCreateItemEnchantment(packet, indexes, "Enchantment", i);
             }
-            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            if (ClientVersion.UsesClassicChangesMask(ClientVersion.Build))
             {
                 // Classic 1.60.1.70009: the client reads 14 enchantment slots
                 // (ItemData create reader rva 0xA78B00 loops to 0xE).
@@ -713,6 +713,17 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             var data = new UnitChannel();
             packet.ResetBitReader();
             data.SpellID = packet.ReadInt32("SpellID", indexes);
+            if (ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+            {
+                // 3.80.2.70522 官服通道块只有 8 字节：SpellID + SpellXSpellVisualID
+                // （TempFiles/unit_map_70522.txt 72..80，其后 80 直接是 SummonedByHomeRealm）。
+                // 本 fork 的 UnitChannel::WriteCreate 沿用 12.x 的 20 字节（多 ScriptVisualID/
+                // StartTimeMs/Duration），按 20 读会每次多吞 12 字节，UnitData 整体后移。
+                var visual = new SpellCastVisual();
+                visual.SpellXSpellVisualID = packet.ReadInt32("SpellXSpellVisualID", indexes);
+                data.SpellVisual = visual;
+                return data;
+            }
             data.SpellVisual = ReadCreateSpellCastVisual(packet, indexes, "SpellVisual");
             data.StartTimeMs = packet.ReadUInt32("StartTimeMs", indexes);
             data.Duration = packet.ReadUInt32("Duration", indexes);
@@ -734,7 +745,7 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             // Classic 1.60.1.70009: VisibleItem::WriteCreate emits an extra int32 at +0xC
             // (client VisibleItem create reader rva 0xAD8850). Missing it shifts everything
             // that follows by 4 bytes per visible item, i.e. 12 bytes for the 3 unit items.
-            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            if (ClientVersion.UsesClassicChangesMask(ClientVersion.Build))
                 packet.ReadInt32("ClassicUnk0C", indexes);
             data.ItemAppearanceModID = packet.ReadUInt16("ItemAppearanceModID", indexes);
             data.ItemVisual = packet.ReadUInt16("ItemVisual", indexes);
@@ -753,7 +764,7 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             packet.ResetBitReader();
             var rawChangesMask = new int[1];
             var hasClassicUnk0C = false;
-            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            if (ClientVersion.UsesClassicChangesMask(ClientVersion.Build))
             {
                 // Classic 1.60.1.70009: 12-bit mask; bit 6 is the extra int32 after
                 // ConditionalItemAppearanceID and retail bits 6..10 move up to 7..11.
@@ -873,6 +884,16 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
         }
 
         public override IUnitData ReadCreateUnitData(Packet packet, UpdateFieldFlag flags, params object[] indexes)
+        {
+            // 70522 与 1.60.1.x（含 71139）的 create 布局不同，必须按 build 分流，
+            // 否则会把 1.60 客户端的 create 块整体读错位。
+            if (ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+                return ReadCreateUnitData70522(packet, flags, indexes);
+            return ReadCreateUnitDataClassic(packet, flags, indexes);
+        }
+
+        // Forever 1.60.1.x 原始 create 布局（git HEAD 版本）
+        private IUnitData ReadCreateUnitDataClassic(Packet packet, UpdateFieldFlag flags, params object[] indexes)
         {
             var data = new UnitData();
             packet.ResetBitReader();
@@ -1142,6 +1163,212 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             {
                 data.AssistActionData = ReadCreateUnitAssistActionData(packet, indexes, "AssistActionData");
             }
+            return data;
+        }
+
+        private IUnitData ReadCreateUnitData70522(Packet packet, UpdateFieldFlag flags, params object[] indexes)
+        {
+            // 3.80.2.70522 官服 create 块逐字节对齐 UnitData::WriteCreate
+            // （backup_TitanReforgeSource_20261024/src/server/game/Entities/Object/Updates/UpdateFields.cpp:1029-1313，
+            //   判据 TempFiles/unit_map_70522.txt）。
+            // 12.x 专有字段（CreatureType/VirtualItems/StatSupportBuff/ModCastingSpeedNeg/
+            // MainHandWeaponAttackPower/AzeriteItemLevel/Nameplate* 等）在 70522 里都不存在，
+            // 多读一项就会整体前移，故这里严格按官服顺序读。
+            var data = new UnitData();
+            packet.ResetBitReader();
+            var isOwner = (flags & UpdateFieldFlag.Owner) != UpdateFieldFlag.None;
+            var isOwnerOrUnitAll = (flags & (UpdateFieldFlag.Owner | UpdateFieldFlag.UnitAll)) != UpdateFieldFlag.None;
+            var isOwnerOrEmpath = (flags & (UpdateFieldFlag.Owner | UpdateFieldFlag.Empath)) != UpdateFieldFlag.None;
+
+            // 0 / 8：Health、MaxHealth 在最前，不是 DisplayID 开头
+            data.Health = packet.ReadInt64("Health", indexes);
+            data.MaxHealth = packet.ReadInt64("MaxHealth", indexes);
+            data.DisplayID = packet.ReadInt32("DisplayID", indexes);
+            data.NpcFlags = packet.ReadUInt32("NpcFlags", indexes);
+            data.NpcFlags2 = packet.ReadUInt32("NpcFlags2", indexes);
+            data.StateSpellVisualID = packet.ReadUInt32("StateSpellVisualID", indexes);
+            data.StateAnimID = packet.ReadUInt32("StateAnimID", indexes);
+            data.StateAnimKitID = packet.ReadUInt32("StateAnimKitID", indexes);
+            // 40：StateWorldEffectIDs 计数后紧跟其值，然后才是第一个 guid
+            data.StateWorldEffectIDs = new System.Nullable<uint>[packet.ReadUInt32("StateWorldEffectIDsCount", indexes)];
+            for (var i = 0; i < data.StateWorldEffectIDs.Length; ++i)
+                data.StateWorldEffectIDs[i] = packet.ReadUInt32("StateWorldEffectIDs", indexes, i);
+            data.Charm = packet.ReadPackedGuid128("Charm", indexes);
+            data.Summon = packet.ReadPackedGuid128("Summon", indexes);
+            if (isOwner)
+                data.Critter = packet.ReadPackedGuid128("Critter", indexes);
+            data.CharmedBy = packet.ReadPackedGuid128("CharmedBy", indexes);
+            data.SummonedBy = packet.ReadPackedGuid128("SummonedBy", indexes);
+            data.CreatedBy = packet.ReadPackedGuid128("CreatedBy", indexes);
+            data.DemonCreator = packet.ReadPackedGuid128("DemonCreator", indexes);
+            data.LookAtControllerTarget = packet.ReadPackedGuid128("LookAtControllerTarget", indexes);
+            data.Target = packet.ReadPackedGuid128("Target", indexes);
+            data.BattlePetCompanionGUID = packet.ReadPackedGuid128("BattlePetCompanionGUID", indexes);
+            data.BattlePetDBID = packet.ReadUInt64("BattlePetDBID", indexes);
+            // BattlePetDBID 之后直接是 ChannelData（BattlePetAttachedToDecorGUID / DecorHouseGUID / SpellEmpowerStage 是 12.x）
+            data.ChannelData = ReadCreateUnitChannel(packet, indexes, "ChannelData");
+            data.SummonedByHomeRealm = packet.ReadUInt32("SummonedByHomeRealm", indexes);
+            packet.ReadUInt64("ClassicUnk84", indexes);            // 84..92：官服恒 0 的 8 字节
+            data.Race = packet.ReadByte("Race", indexes);
+            data.ClassId = packet.ReadByte("ClassId", indexes);
+            data.PlayerClassId = packet.ReadByte("PlayerClassId", indexes);
+            data.Sex = packet.ReadByte("Sex", indexes);
+            data.DisplayPower = packet.ReadByte("DisplayPower", indexes);
+            data.OverrideDisplayPowerID = packet.ReadUInt32("OverrideDisplayPowerID", indexes);
+            if (isOwnerOrUnitAll)
+            {
+                // 101..141 / 141..181：两组各 10 个 f32，先 FlatModifier 再 Interrupted
+                for (var i = 0; i < 10; ++i)
+                    data.PowerRegenFlatModifier[i] = packet.ReadSingle("PowerRegenFlatModifier", indexes, i);
+                for (var i = 0; i < 10; ++i)
+                    data.PowerRegenInterruptedFlatModifier[i] = packet.ReadSingle("PowerRegenInterruptedFlatModifier", indexes, i);
+            }
+            for (var i = 0; i < 10; ++i)
+            {
+                // 181..301：Power / MaxPower / ModPowerRegen 三者交错
+                data.Power[i] = packet.ReadInt32("Power", indexes, i);
+                data.MaxPower[i] = packet.ReadInt32("MaxPower", indexes, i);
+                packet.ReadSingle("ModPowerRegen", indexes, i);
+            }
+            data.Level = packet.ReadInt32("Level", indexes);
+            data.EffectiveLevel = packet.ReadInt32("EffectiveLevel", indexes);
+            data.ContentTuningID = packet.ReadInt32("ContentTuningID", indexes);
+            data.ScalingLevelMin = packet.ReadInt32("ScalingLevelMin", indexes);
+            data.ScalingLevelMax = packet.ReadInt32("ScalingLevelMax", indexes);
+            data.ScalingLevelDelta = packet.ReadInt32("ScalingLevelDelta", indexes);
+            data.ScalingFactionGroup = packet.ReadByte("ScalingFactionGroup", indexes);
+            data.FactionTemplate = packet.ReadInt32("FactionTemplate", indexes);
+            // 330..366：连续 9 个 u32，没有 VirtualItems（12.x 专有）
+            data.Flags = packet.ReadUInt32("Flags", indexes);
+            data.Flags2 = packet.ReadUInt32("Flags2", indexes);
+            data.Flags3 = packet.ReadUInt32("Flags3", indexes);
+            data.Flags4 = packet.ReadUInt32("Flags4", indexes);
+            data.AuraState = packet.ReadUInt32("AuraState", indexes);
+            for (var i = 0; i < 2; ++i)
+                data.AttackRoundBaseTime[i] = packet.ReadUInt32("AttackRoundBaseTime", indexes, i);
+            data.RangedAttackRoundBaseTime = packet.ReadUInt32("RangedAttackRoundBaseTime", indexes);
+            if (isOwner)
+                packet.ReadUInt32("ClassicUnk362", indexes);       // 362..366：本人块恒 0 的第 9 个 u32
+            data.BoundingRadius = packet.ReadSingle("BoundingRadius", indexes);
+            data.CombatReach = packet.ReadSingle("CombatReach", indexes);
+            data.DisplayScale = packet.ReadSingle("DisplayScale", indexes);
+            data.NativeDisplayID = packet.ReadInt32("NativeDisplayID", indexes);
+            data.NativeXDisplayScale = packet.ReadSingle("NativeXDisplayScale", indexes);
+            data.MountDisplayID = packet.ReadInt32("MountDisplayID", indexes);
+            if (isOwnerOrEmpath)
+            {
+                data.MinDamage = packet.ReadSingle("MinDamage", indexes);
+                data.MaxDamage = packet.ReadSingle("MaxDamage", indexes);
+                data.MinOffHandDamage = packet.ReadSingle("MinOffHandDamage", indexes);
+                data.MaxOffHandDamage = packet.ReadSingle("MaxOffHandDamage", indexes);
+            }
+            // 406..409：VisFlags 在前、AnimTier 在后，且没有 1.60 的第 5 个字节
+            data.StandState = packet.ReadByte("StandState", indexes);
+            data.PetTalentPoints = packet.ReadByte("PetTalentPoints", indexes);
+            data.VisFlags = packet.ReadByte("VisFlags", indexes);
+            data.AnimTier = packet.ReadByte("AnimTier", indexes);
+            data.PetNumber = packet.ReadUInt32("PetNumber", indexes);
+            data.PetNameTimestamp = packet.ReadUInt32("PetNameTimestamp", indexes);
+            data.PetExperience = packet.ReadUInt32("PetExperience", indexes);
+            data.PetNextLevelExperience = packet.ReadUInt32("PetNextLevelExperience", indexes);
+            // 426..450：恰好 6 个 f32，没有 ModCastingSpeedNeg，ModSpellHaste 不按 Owner 门控
+            data.ModCastingSpeed = packet.ReadSingle("ModCastingSpeed", indexes);
+            data.ModSpellHaste = packet.ReadSingle("ModSpellHaste", indexes);
+            data.ModHaste = packet.ReadSingle("ModHaste", indexes);
+            data.ModRangedHaste = packet.ReadSingle("ModRangedHaste", indexes);
+            data.ModHasteRegen = packet.ReadSingle("ModHasteRegen", indexes);
+            data.ModTimeRate = packet.ReadSingle("ModTimeRate", indexes);
+            data.CreatedBySpell = packet.ReadInt32("CreatedBySpell", indexes);
+            data.EmoteState = packet.ReadInt32("EmoteState", indexes);
+            packet.ReadInt16("ClassicTrainingPointsUsed", indexes);
+            packet.ReadInt16("ClassicTrainingPointsTotal", indexes);
+            if (isOwner)
+            {
+                // 462..522：每系只有 Stats / StatPosBuff / StatNegBuff 三个 int32
+                for (var i = 0; i < 5; ++i)
+                {
+                    data.Stats[i] = packet.ReadInt32("Stats", indexes, i);
+                    data.StatPosBuff[i] = packet.ReadInt32("StatPosBuff", indexes, i);
+                    data.StatNegBuff[i] = packet.ReadInt32("StatNegBuff", indexes, i);
+                }
+            }
+            if (isOwnerOrEmpath)
+            {
+                for (var i = 0; i < 7; ++i)
+                    data.Resistances[i] = packet.ReadInt32("Resistances", indexes, i);
+            }
+            if (isOwner)
+            {
+                // 550..606：7 组 (PowerCostModifier i32 / PowerCostMultiplier f32)
+                for (var i = 0; i < 7; ++i)
+                {
+                    data.ManaCostModifier[i] = packet.ReadInt32("PowerCostModifier", indexes, i);
+                    packet.ReadSingle("PowerCostMultiplier", indexes, i);
+                }
+            }
+            // 606..662：7 组 (ResistanceBuffModsPositive / Negative)，不分 visibility flag
+            for (var i = 0; i < 7; ++i)
+            {
+                packet.ReadInt32("ResistanceBuffModsPositive", indexes, i);
+                packet.ReadInt32("ResistanceBuffModsNegative", indexes, i);
+            }
+            data.BaseMana = packet.ReadInt32("BaseMana", indexes);
+            if (isOwner)
+                data.BaseHealth = packet.ReadInt32("BaseHealth", indexes);
+            data.SheatheState = packet.ReadByte("SheatheState", indexes);
+            data.PvpFlags = packet.ReadByte("PvpFlags", indexes);
+            data.PetFlags = packet.ReadByte("PetFlags", indexes);
+            data.ShapeshiftForm = packet.ReadByte("ShapeshiftForm", indexes);
+            if (isOwner)
+            {
+                // 674..722：12 项，没有 ModSupport / MainHand~RangedWeaponAttackPower
+                data.AttackPower = packet.ReadInt32("AttackPower", indexes);
+                data.AttackPowerModPos = packet.ReadInt32("AttackPowerModPos", indexes);
+                data.AttackPowerModNeg = packet.ReadInt32("AttackPowerModNeg", indexes);
+                data.AttackPowerMultiplier = packet.ReadSingle("AttackPowerMultiplier", indexes);
+                data.RangedAttackPower = packet.ReadInt32("RangedAttackPower", indexes);
+                data.RangedAttackPowerModPos = packet.ReadInt32("RangedAttackPowerModPos", indexes);
+                data.RangedAttackPowerModNeg = packet.ReadInt32("RangedAttackPowerModNeg", indexes);
+                data.RangedAttackPowerMultiplier = packet.ReadSingle("RangedAttackPowerMultiplier", indexes);
+                data.SetAttackSpeedAura = packet.ReadInt32("SetAttackSpeedAura", indexes);
+                data.Lifesteal = packet.ReadSingle("Lifesteal", indexes);
+                data.MinRangedDamage = packet.ReadSingle("MinRangedDamage", indexes);
+                data.MaxRangedDamage = packet.ReadSingle("MaxRangedDamage", indexes);
+            }
+            data.MaxHealthModifier = packet.ReadSingle("MaxHealthModifier", indexes);
+            data.HoverHeight = packet.ReadSingle("HoverHeight", indexes);
+            data.MinItemLevelCutoff = packet.ReadInt32("MinItemLevelCutoff", indexes);
+            data.MinItemLevel = packet.ReadInt32("MinItemLevel", indexes);
+            data.MaxItemLevel = packet.ReadInt32("MaxItemLevel", indexes);
+            // 730..774：没有 AzeriteItemLevel / BattlePetCompanionExperience / TaxiNodesID
+            data.WildBattlePetLevel = packet.ReadInt32("WildBattlePetLevel", indexes);
+            data.BattlePetCompanionNameTimestamp = packet.ReadUInt32("BattlePetCompanionNameTimestamp", indexes);
+            data.InteractSpellID = packet.ReadInt32("InteractSpellID", indexes);
+            data.ScaleDuration = packet.ReadInt32("ScaleDuration", indexes);
+            data.LooksLikeMountID = packet.ReadInt32("LooksLikeMountID", indexes);
+            data.LooksLikeCreatureID = packet.ReadInt32("LooksLikeCreatureID", indexes);
+            data.LookAtControllerID = packet.ReadInt32("LookAtControllerID", indexes);
+            data.PerksVendorItemID = packet.ReadInt32("PerksVendorItemID", indexes);
+            data.GuildGUID = packet.ReadPackedGuid128("GuildGUID", indexes);
+            data.PassiveSpells.Resize(packet.ReadUInt32("PassiveSpellsCount", indexes));
+            data.WorldEffects.Resize(packet.ReadUInt32("WorldEffectsCount", indexes));
+            data.ChannelObjects.Resize(packet.ReadUInt32("ChannelObjectsCount", indexes));
+            packet.ReadPackedGuid128("ClassicSkinningOwnerGUID", indexes);   // 788：本人块是空 guid
+            data.FlightCapabilityID = packet.ReadInt32("FlightCapabilityID", indexes);
+            data.GlideEventSpeedDivisor = packet.ReadSingle("GlideEventSpeedDivisor", indexes);
+            // 798：CurrentAreaID，802：ComboTarget（官服 unit_map_70522.txt 已逐字节验证到这里）
+            data.CurrentAreaID = packet.ReadUInt32("CurrentAreaID", indexes);
+            packet.ReadPackedGuid128("ClassicComboTarget", indexes);
+            // 804 之后官服是本人/非本人两种长度的未知尾巴，语义尚未确认，整段按原始字节吃掉
+            var tailLen = isOwner ? 117 : 86;
+            var avail = Math.Max(0, (int)(packet.Length - packet.Position));
+            packet.ReadBytes("ClassicTailUnk", Math.Min(tailLen, avail));
+            for (var i = 0; i < data.PassiveSpells.Count; ++i)
+                data.PassiveSpells[i] = ReadCreatePassiveSpellHistory(packet, indexes, "PassiveSpells", i);
+            for (var i = 0; i < data.WorldEffects.Count; ++i)
+                data.WorldEffects[i] = packet.ReadInt32("WorldEffects", indexes, i);
+            for (var i = 0; i < data.ChannelObjects.Count; ++i)
+                data.ChannelObjects[i] = packet.ReadPackedGuid128("ChannelObjects", indexes, i);
             return data;
         }
 
@@ -2268,7 +2495,7 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             data.GuildLevel = packet.ReadInt32("GuildLevel", indexes);
             // Classic 1.60.1.70009: 17-byte struct (4x uint32 + int8) right after GuildLevel
             // (client PlayerData +0x5C; first uint32 = super district / ruleset).
-            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            if (ClientVersion.UsesClassicChangesMask(ClientVersion.Build))
             {
                 packet.ReadUInt32("ClassicSuperDistrictID", indexes);
                 packet.ReadUInt32("ClassicUnk60", indexes);
@@ -2352,7 +2579,7 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             data.PersonalTabard = ReadCreateCustomTabardInfo(packet, indexes, "PersonalTabard");
             data.NpcAsPlayerInfo = ReadCreateNPCAsPlayerInfo(packet, indexes, "NpcAsPlayerInfo");
             // Classic 1.60.1.70009: second copy of the same 17-byte struct (PlayerData +0x458).
-            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            if (ClientVersion.UsesClassicChangesMask(ClientVersion.Build))
             {
                 packet.ReadUInt32("ClassicSuperDistrictID2", indexes);
                 packet.ReadUInt32("ClassicUnk45C", indexes);
@@ -2390,7 +2617,7 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             packet.ResetBitReader();
             data.Name = new string('*', (int)packet.ReadBits(6));
             var surnameLength = 0;
-            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            if (ClientVersion.UsesClassicChangesMask(ClientVersion.Build))
             {
                 // Classic 1.60.1.70009: character surname length (9 bits) right after the name length.
                 surnameLength = (int)packet.ReadBits(9);
@@ -2402,7 +2629,7 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             data.HasLevelLink = packet.ReadBit("HasLevelLink", indexes);
             hasDeclinedNames = packet.ReadBit("HasDeclinedNames", indexes);
             data.Name = packet.ReadWoWString("Name", data.Name.Length, indexes);
-            if (ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build))
+            if (ClientVersion.UsesClassicChangesMask(ClientVersion.Build))
             {
                 if (surnameLength > 0)
                     packet.ReadWoWString("Surname", surnameLength, indexes);
@@ -4760,7 +4987,7 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             var hasPetStable = false;
             var hasWalkInData = false;
             var hasChallengeModeData = false;
-            var invSlotCount = ClientVersion.IsForeverClientVersionBuild(ClientVersion.Build) ? 145 : 105;
+            var invSlotCount = ClientVersion.UsesClassicChangesMask(ClientVersion.Build) ? 145 : 105;
             for (var i = 0; i < invSlotCount; ++i)
             {
                 data.InvSlots[i] = packet.ReadPackedGuid128("InvSlots", indexes, i);
@@ -6598,6 +6825,14 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
 
         public override IGameObjectData ReadCreateGameObjectData(Packet packet, UpdateFieldFlag flags, params object[] indexes)
         {
+            if (ClientVersion.Build == ClientVersionBuild.V3_80_2_70522)
+                return ReadCreateGameObjectData70522(packet, flags, indexes);
+            return ReadCreateGameObjectDataClassic(packet, flags, indexes);
+        }
+
+        // Forever 1.60.1.x 原始 create 布局（git HEAD 版本）
+        private IGameObjectData ReadCreateGameObjectDataClassic(Packet packet, UpdateFieldFlag flags, params object[] indexes)
+        {
             var data = new GameObjectData();
             packet.ResetBitReader();
             var hasAssistActionData = false;
@@ -6643,6 +6878,73 @@ namespace WowPacketParserModule.V12_0_0_65390.UpdateFields.V12_1_5_70340
             for (var i = 0; i < data.WorldEffects.Count; ++i)
             {
                 data.WorldEffects[i] = packet.ReadInt32("WorldEffects", indexes, i);
+            }
+            packet.ResetBitReader();
+            hasAssistActionData = packet.ReadBit("HasAssistActionData", indexes);
+            if (hasAssistActionData)
+            {
+                data.AssistActionData = ReadCreateGameObjectAssistActionData(packet, indexes, "AssistActionData");
+            }
+            return data;
+        }
+
+        private IGameObjectData ReadCreateGameObjectData70522(Packet packet, UpdateFieldFlag flags, params object[] indexes)
+        {
+            var data = new GameObjectData();
+            packet.ResetBitReader();
+            var hasAssistActionData = false;
+            data.DisplayID = packet.ReadInt32("DisplayID", indexes);
+            data.SpellVisualID = packet.ReadUInt32("SpellVisualID", indexes);
+            data.StateSpellVisualID = packet.ReadUInt32("StateSpellVisualID", indexes);
+            data.SpawnTrackingStateAnimID = packet.ReadUInt32("SpawnTrackingStateAnimID", indexes);
+            data.SpawnTrackingStateAnimKitID = packet.ReadUInt32("SpawnTrackingStateAnimKitID", indexes);
+            data.StateWorldEffectIDs = new System.Nullable<uint>[packet.ReadUInt32()];
+            data.StateWorldEffectsQuestObjectiveID = packet.ReadUInt32("StateWorldEffectsQuestObjectiveID", indexes);
+            for (var i = 0; i < data.StateWorldEffectIDs.Length; ++i)
+            {
+                data.StateWorldEffectIDs[i] = packet.ReadUInt32("StateWorldEffectIDs", indexes, i);
+            }
+            data.CreatedBy = packet.ReadPackedGuid128("CreatedBy", indexes);
+            data.GuildGUID = packet.ReadPackedGuid128("GuildGUID", indexes);
+            data.Flags = packet.ReadUInt32("Flags", indexes);
+            var isClassic = ClientVersion.UsesClassicChangesMask(ClientVersion.Build);
+            if (!isClassic)
+                data.FlagsB = packet.ReadUInt32("FlagsB", indexes);
+            data.ParentRotation = packet.ReadQuaternion("ParentRotation", indexes);
+            data.FactionTemplate = packet.ReadInt32("FactionTemplate", indexes);
+            if (isClassic)
+            {
+                // Classic int32 at +0x74（创建者等级），写在 FactionTemplate 与 State 之间
+                packet.ReadInt32("ClassicLevel", indexes);
+            }
+            data.State = packet.ReadSByte("State", indexes);
+            data.TypeID = packet.ReadSByte("TypeID", indexes);
+            data.PercentHealth = packet.ReadByte("PercentHealth", indexes);
+            data.ArtKit = packet.ReadUInt32("ArtKit", indexes);
+            data.EnableDoodadSets.Resize(packet.ReadUInt32());
+            data.CustomParam = packet.ReadUInt32("CustomParam", indexes);
+            data.Level = packet.ReadInt32("Level", indexes);
+            if (!isClassic)
+            {
+                data.AnimGroupInstance = packet.ReadUInt32("AnimGroupInstance", indexes);
+                data.UiWidgetItemID = packet.ReadUInt32("UiWidgetItemID", indexes);
+                data.UiWidgetItemQuality = packet.ReadUInt32("UiWidgetItemQuality", indexes);
+                data.UiWidgetItemCount = packet.ReadUInt32("UiWidgetItemCount", indexes);
+                data.WorldEffects.Resize(packet.ReadUInt32());
+            }
+            // 3.80.2.70522 的 GameObjectData create 块实测恒为 80 字节（33/33 例）：
+            // 去掉 FlagsB / AnimGroupInstance / UiWidgetItem* / WorldEffects.size 之后
+            // 到 Level 正好 79 字节，收尾是 AssistActionData 的 1 字节位组 —— 与抓包逐字节吻合。
+            for (var i = 0; i < data.EnableDoodadSets.Count; ++i)
+            {
+                data.EnableDoodadSets[i] = packet.ReadInt32("EnableDoodadSets", indexes, i);
+            }
+            if (!isClassic)
+            {
+                for (var i = 0; i < data.WorldEffects.Count; ++i)
+                {
+                    data.WorldEffects[i] = packet.ReadInt32("WorldEffects", indexes, i);
+                }
             }
             packet.ResetBitReader();
             hasAssistActionData = packet.ReadBit("HasAssistActionData", indexes);
